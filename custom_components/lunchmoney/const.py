@@ -38,9 +38,15 @@ DEFAULT_SCAN_INTERVAL_MINUTES: Final = 15
 MIN_SCAN_INTERVAL_MINUTES: Final = 5
 MAX_SCAN_INTERVAL_MINUTES: Final = 1440
 
-# Card benefit tracking. Off until this file exists in the Home Assistant config
-# folder, so people who only want balances never see a benefits entity.
+# Card benefit tracking (beta). Off until the user assigns at least one card in
+# the setup screen, so people who only want balances never see it. The file is
+# optional and only describes cards missing from the ready-made list.
 BENEFITS_FILE: Final = "lunchmoney_benefits.yaml"
+CONF_BENEFIT_CARDS: Final = "benefit_cards"
+CONF_BENEFIT_ANNIVERSARIES: Final = "benefit_anniversaries"
+CONF_DUE_SOON_DAYS: Final = "due_soon_days"
+CONF_HURRY_DAYS: Final = "hurry_days"
+BENEFIT_NOT_TRACKED: Final = "none"
 
 # Whether a monthly credit has been used changes a few times a month at most,
 # and Lunch Money only syncs with banks a few times a day.

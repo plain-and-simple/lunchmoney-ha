@@ -92,25 +92,18 @@ class LunchMoneyBenefitSensor(
     def __init__(
         self, coordinator: LunchMoneyBenefitsCoordinator, status: BenefitStatus
     ) -> None:
-        """Attach to the card's account device, or the hub if it has none."""
+        """Attach to the card's own account device."""
         super().__init__(coordinator)
         balances = coordinator.balances
         self.benefit_key = status.key
 
         self._attr_unique_id = f"{balances.config_entry.entry_id}_benefit_{status.key}"
 
-        if status.account_key is not None:
-            # Benefit names are the user's own words, so they are set directly
-            # rather than translated.
-            self._attr_name = status.benefit.name
-            self._attr_device_info = DeviceInfo(
-                identifiers={account_device_identifier(balances, status.account_key)}
-            )
-        else:
-            # No account to sit on, so the card name has to be in the entity
-            # name for the sensor to mean anything on the hub device.
-            self._attr_name = f"{status.card.name} {status.benefit.name}"
-            self._attr_device_info = hub_device_info(balances)
+        # Benefit names come from the card definition, not translations.
+        self._attr_name = status.benefit.name
+        self._attr_device_info = DeviceInfo(
+            identifiers={account_device_identifier(balances, status.card.account_key)}
+        )
 
     @property
     def _status(self) -> BenefitStatus | None:
@@ -148,7 +141,6 @@ class LunchMoneyBenefitSensor(
             "last_used": (
                 status.matches[-1].date.isoformat() if status.matches else None
             ),
-            "account_matched": status.account_key is not None,
         }
         if status.benefit.resets == RESETS_CARD_YEAR:
             attributes["anniversary_set"] = status.card.anniversary is not None
@@ -223,5 +215,5 @@ class LunchMoneyBenefitSummarySensor(
             "window_days": (
                 data.hurry_days if self._key == "benefits_hurry" else data.due_soon_days
             ),
-            "unmatched_cards": data.unmatched_cards,
+            "missing_cards": data.missing_cards,
         }

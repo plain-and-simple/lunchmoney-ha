@@ -2,11 +2,14 @@
 #
 # Written from Chase's published benefits as of late 2026. Issuers change these
 # often — check your Chase account, and correct anything here by repeating the
-# benefit's `key` under `benefits:` in your own file.
+# benefit's `key` — see "My card isn't in the list" in the README.
 #
 # The hotel credit resets on your card anniversary, not on January 1, so set
-# `anniversary:` for this card in your benefits file.
+# the anniversary when the setup screen asks for it.
 name: Chase Sapphire Preferred
+match:
+  institution: [chase]
+  name: [sapphire, preferred]
 benefits:
   - key: hotel_credit
     name: Hotel credit

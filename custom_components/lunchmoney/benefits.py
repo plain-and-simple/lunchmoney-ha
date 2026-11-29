@@ -1,10 +1,10 @@
 """Card benefit tracking: which credits are still unused, and how long is left.
 
 This module deliberately imports nothing from Home Assistant. It is plain logic
-over plain data — a benefits file and a list of transactions in, a list of
-benefit statuses out — so it can be tested on its own and reused outside Home
-Assistant (a script, a GitHub Action, a web demo) without dragging the
-integration along.
+over plain data — card definitions, the user's account choices and a list of
+transactions in, a list of benefit statuses out — so it can be tested on its
+own and reused outside Home Assistant (a script, a GitHub Action, a web demo)
+without dragging the integration along.
 
 The model is small on purpose:
 
@@ -15,9 +15,10 @@ The model is small on purpose:
 - Whatever is left when the period ends is lost. The point of all this is to
   say so while there is still time to do something about it.
 
-Nothing here tries to know every credit card. The integration ships a handful
-of ready-made card definitions (see `catalog/`), and anyone can describe their
-own cards in their benefits file.
+Nothing here tries to know every credit card. The integration ships a set of
+ready-made card definitions (see `catalog/`). Anyone whose card is missing can
+describe it in an optional `lunchmoney_benefits.yaml`, and it then appears in
+the same list in the setup screen.
 """
 
 from __future__ import annotations
@@ -61,11 +62,32 @@ DEFAULT_HURRY_DAYS = 5
 
 
 class BenefitsConfigError(ValueError):
-    """The benefits file could not be understood.
+    """A card definition could not be understood.
 
     The message is written for the person who edits the file, because they are
     the one who will read it in the Home Assistant log.
     """
+
+
+@dataclass(frozen=True, slots=True)
+class CardDefinition:
+    """What a kind of card offers, before anyone has said they hold one."""
+
+    id: str
+    name: str
+    benefits: tuple[Benefit, ...]
+    # Used to pre-select this card for an account in the setup screen. Every
+    # list is lower-case substrings; all of `name_words` must appear in the
+    # account's name and none of `exclude_words` may.
+    institutions: tuple[str, ...] = ()
+    name_words: tuple[str, ...] = ()
+    exclude_words: tuple[str, ...] = ()
+    custom: bool = False
+
+    @property
+    def needs_anniversary(self) -> bool:
+        """Return whether any benefit resets on the card anniversary."""
+        return any(benefit.resets == RESETS_CARD_YEAR for benefit in self.benefits)
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,18 +111,18 @@ class Benefit:
 class Card:
     """A card the user holds, tied to one Lunch Money account."""
 
+    # `<account key>_<card id>`: stable for as long as the user keeps that card
+    # on that account, which is what entity ids must survive.
     key: str
     name: str
-    # Matched against the Lunch Money account's name, display name, combined
-    # "Institution Name" label, or last four digits.
-    account: str
+    account_key: str
     anniversary: tuple[int, int] | None
     benefits: tuple[Benefit, ...]
 
 
 @dataclass(frozen=True, slots=True)
 class BenefitsConfig:
-    """Everything read from the user's benefits file."""
+    """Every card the user is tracking, and how early to warn."""
 
     cards: tuple[Card, ...]
     due_soon_days: int = DEFAULT_DUE_SOON_DAYS
@@ -133,7 +155,6 @@ class BenefitStatus:
 
     card: Card
     benefit: Benefit
-    account_key: str | None
     period_start: date
     period_end: date
     days_left: int
@@ -143,7 +164,7 @@ class BenefitStatus:
 
     @property
     def key(self) -> str:
-        """Return an id unique across the whole benefits file."""
+        """Return an id unique across every tracked card."""
         return f"{self.card.key}_{self.benefit.key}"
 
     @property
@@ -225,7 +246,6 @@ def _matches(patterns: tuple[str, ...], transaction: Transaction) -> bool:
 def evaluate_benefit(
     card: Card,
     benefit: Benefit,
-    account_key: str | None,
     transactions: list[Transaction],
     today: date,
     *,
@@ -246,7 +266,7 @@ def evaluate_benefit(
     matches: list[Transaction] = []
 
     for transaction in transactions:
-        if account_key is None or transaction.account_key != account_key:
+        if transaction.account_key != card.account_key:
             continue
         if not start <= transaction.date <= end:
             continue
@@ -273,7 +293,6 @@ def evaluate_benefit(
     return BenefitStatus(
         card=card,
         benefit=benefit,
-        account_key=account_key,
         period_start=start,
         period_end=end,
         days_left=days_left,
@@ -285,21 +304,14 @@ def evaluate_benefit(
 
 def evaluate(
     config: BenefitsConfig,
-    account_keys: dict[str, str | None],
     transactions: list[Transaction],
     today: date,
 ) -> list[BenefitStatus]:
-    """Evaluate every benefit on every card.
-
-    `account_keys` maps a card key to the Lunch Money account it was matched to,
-    or None when no account matched; such a card's benefits are reported as
-    entirely unused rather than dropped, so a typo in the file is visible.
-    """
+    """Evaluate every benefit on every card."""
     return [
         evaluate_benefit(
             card,
             benefit,
-            account_keys.get(card.key),
             transactions,
             today,
             due_soon_days=config.due_soon_days,
@@ -341,7 +353,7 @@ def transaction_from_api(raw: dict[str, Any]) -> Transaction | None:
     )
 
 
-# --- Configuration -----------------------------------------------------------
+# --- Card definitions --------------------------------------------------------
 
 
 def _patterns(raw: Any, where: str) -> tuple[str, ...]:
@@ -390,129 +402,186 @@ def _parse_benefit(raw: Any, where: str) -> Benefit:
     )
 
 
-def _parse_anniversary(raw: Any, where: str) -> tuple[int, int] | None:
-    if raw is None:
-        return None
-    try:
-        month, day = (int(part) for part in str(raw).split("-"))
-        date(2024, month, day)  # a leap year, so 02-29 is accepted
-    except ValueError as err:
+def _valid_id(raw: Any, where: str) -> str:
+    card_id = str(raw or "").strip().lower()
+    if not card_id or not card_id.replace("_", "").isalnum():
         raise BenefitsConfigError(
-            f'{where}.anniversary must look like "03-15" (month-day)'
-        ) from err
-    return month, day
-
-
-def load_catalog(card_id: str) -> dict[str, Any]:
-    """Return a ready-made card definition shipped with the integration."""
-    if not card_id.replace("_", "").isalnum():
-        raise BenefitsConfigError(f"{card_id!r} is not a valid card id")
-    path = CATALOG_DIR / f"{card_id}.yaml"
-    if not path.is_file():
-        known = ", ".join(sorted(item.stem for item in CATALOG_DIR.glob("*.yaml")))
-        raise BenefitsConfigError(
-            f"no ready-made card called {card_id!r}. Known cards: {known}. "
-            "Describe it under `benefits:` instead."
+            f"{where} needs an `id` of letters, digits and underscores, like my_card"
         )
-    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return card_id
 
 
-def _parse_card(raw: Any, index: int) -> Card:
-    where = f"cards[{index}]"
+def parse_definition(
+    raw: Any,
+    where: str,
+    *,
+    custom: bool = False,
+    base: CardDefinition | None = None,
+) -> CardDefinition:
+    """Validate one card definition.
+
+    With `base`, the definition starts from that card: its benefits are kept,
+    entries with the same `key` replace them, and `skip` removes them. That is
+    how someone corrects one merchant list without copying a whole card.
+    """
     if not isinstance(raw, dict):
         raise BenefitsConfigError(f"{where} must be a mapping")
 
-    account = raw.get("account")
-    if not account:
-        raise BenefitsConfigError(
-            f"{where} needs `account`: the card's name or last four digits as "
-            "Lunch Money shows it"
-        )
+    card_id = _valid_id(raw.get("id") or (base.id if base else None), where)
 
-    template: dict[str, Any] = {}
-    if card_id := raw.get("card"):
-        template = load_catalog(str(card_id))
-
-    key = str(raw.get("key") or card_id or f"card_{index + 1}")
-    skip = {str(item) for item in raw.get("skip") or []}
-
-    benefits: dict[str, Benefit] = {}
-    for position, item in enumerate(template.get("benefits") or []):
-        benefit = _parse_benefit(item, f"catalog {card_id}.benefits[{position}]")
-        benefits[benefit.key] = benefit
-    # The user's own entries are added after the catalog's, so an entry with the
-    # same key replaces the ready-made one — the way to correct a merchant list.
+    benefits: dict[str, Benefit] = {b.key: b for b in base.benefits} if base else {}
     for position, item in enumerate(raw.get("benefits") or []):
         benefit = _parse_benefit(item, f"{where}.benefits[{position}]")
         benefits[benefit.key] = benefit
 
+    skip = {str(item) for item in raw.get("skip") or []}
     if unknown := sorted(skip - benefits.keys()):
         raise BenefitsConfigError(
             f"{where}.skip names unknown benefits: {', '.join(unknown)}"
         )
+    kept = tuple(benefit for key, benefit in benefits.items() if key not in skip)
+    if not kept:
+        raise BenefitsConfigError(f"{where} has no benefits")
 
-    return Card(
-        key=key,
-        name=str(raw.get("name") or template.get("name") or key),
-        account=str(account),
-        anniversary=_parse_anniversary(raw.get("anniversary"), where),
-        benefits=tuple(b for k, b in benefits.items() if k not in skip),
+    match = raw.get("match") or {}
+    if not isinstance(match, dict):
+        raise BenefitsConfigError(f"{where}.match must be a mapping")
+
+    return CardDefinition(
+        id=card_id,
+        name=str(raw.get("name") or (base.name if base else card_id)),
+        benefits=kept,
+        institutions=_patterns(match.get("institution"), f"{where}.match.institution")
+        or (base.institutions if base else ()),
+        name_words=_patterns(match.get("name"), f"{where}.match.name")
+        or (base.name_words if base else ()),
+        exclude_words=_patterns(match.get("exclude"), f"{where}.match.exclude")
+        or (base.exclude_words if base else ()),
+        custom=custom,
     )
 
 
-def parse_config(raw: Any) -> BenefitsConfig:
-    """Validate a loaded benefits file."""
-    if raw is None:
-        raw = {}
-    if not isinstance(raw, dict):
-        raise BenefitsConfigError("the benefits file must start with `cards:`")
+def load_catalog() -> dict[str, CardDefinition]:
+    """Return every ready-made card shipped with the integration."""
+    cards: dict[str, CardDefinition] = {}
+    for path in sorted(CATALOG_DIR.glob("*.yaml")):
+        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        raw.setdefault("id", path.stem)
+        definition = parse_definition(raw, f"catalog/{path.name}")
+        cards[definition.id] = definition
+    return cards
 
-    cards_raw = raw.get("cards") or []
-    if not isinstance(cards_raw, list):
-        raise BenefitsConfigError("`cards` must be a list")
 
-    cards = tuple(_parse_card(item, index) for index, item in enumerate(cards_raw))
+def load_definitions(custom_path: Path | None = None) -> dict[str, CardDefinition]:
+    """Return the ready-made cards plus any the user described themselves.
 
-    seen: set[str] = set()
-    for card in cards:
-        if card.key in seen:
-            raise BenefitsConfigError(
-                f"two cards share the key {card.key!r}; give one a `key:` of its own"
-            )
-        seen.add(card.key)
+    The user's file is optional. A card in it with the same `id` as a
+    ready-made one starts from that card (see `parse_definition`), so the file
+    can both add cards and correct shipped ones.
+    """
+    cards = load_catalog()
+    if custom_path is None or not custom_path.is_file():
+        return cards
 
     try:
-        due_soon = int(raw.get("due_soon_days", DEFAULT_DUE_SOON_DAYS))
-        hurry = int(raw.get("hurry_days", DEFAULT_HURRY_DAYS))
-    except (TypeError, ValueError) as err:
+        raw = yaml.safe_load(custom_path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as err:
         raise BenefitsConfigError(
-            "due_soon_days and hurry_days must be numbers"
+            f"{custom_path.name} is not valid YAML: {err}"
         ) from err
 
-    return BenefitsConfig(cards=cards, due_soon_days=due_soon, hurry_days=hurry)
+    if raw is None:
+        return cards
+    if not isinstance(raw, dict) or not isinstance(raw.get("cards"), list):
+        raise BenefitsConfigError(f"{custom_path.name} must start with `cards:`")
+
+    for index, item in enumerate(raw["cards"]):
+        where = f"{custom_path.name} cards[{index}]"
+        base_id = str(item.get("id") or "").lower() if isinstance(item, dict) else ""
+        definition = parse_definition(item, where, custom=True, base=cards.get(base_id))
+        cards[definition.id] = definition
+    return cards
 
 
-def load_config(path: Path) -> BenefitsConfig:
-    """Read and validate a benefits file from disk."""
+# --- The user's choices ------------------------------------------------------
+
+
+def parse_anniversary(raw: Any) -> tuple[int, int] | None:
+    """Read a stored "MM-DD" anniversary, or a full date, or nothing."""
+    if not raw:
+        return None
+    text = str(raw)
+    if len(text) == 10:  # YYYY-MM-DD, as the date picker returns it
+        text = text[5:]
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except yaml.YAMLError as err:
-        raise BenefitsConfigError(f"{path.name} is not valid YAML: {err}") from err
-    return parse_config(raw)
+        month, day = (int(part) for part in text.split("-"))
+        date(2024, month, day)  # a leap year, so 02-29 is accepted
+    except ValueError:
+        return None
+    return month, day
 
 
-# --- Accounts ----------------------------------------------------------------
+def build_config(
+    assignments: dict[str, str],
+    anniversaries: dict[str, str],
+    definitions: dict[str, CardDefinition],
+    *,
+    due_soon_days: int = DEFAULT_DUE_SOON_DAYS,
+    hurry_days: int = DEFAULT_HURRY_DAYS,
+) -> tuple[BenefitsConfig, list[str]]:
+    """Turn "this account is that card" choices into cards to track.
 
-
-def match_account(card: Card, accounts: list[tuple[str, list[str]]]) -> str | None:
-    """Return the key of the account a card refers to, or None.
-
-    `accounts` pairs each account key with the labels it can be called by.
-    Matching is exact (ignoring case) rather than "contains", because "Gold"
-    would otherwise happily match "Gold Delta SkyMiles" too.
+    Returns the config and the card ids that were chosen but no longer exist —
+    a custom card removed from the file, say — so they can be reported rather
+    than silently dropped.
     """
-    wanted = card.account.strip().lower()
-    for key, labels in accounts:
-        if any(label and label.strip().lower() == wanted for label in labels):
-            return key
+    cards: list[Card] = []
+    missing: list[str] = []
+
+    for account_key, card_id in sorted(assignments.items()):
+        if (definition := definitions.get(card_id)) is None:
+            missing.append(card_id)
+            continue
+        cards.append(
+            Card(
+                key=f"{account_key}_{definition.id}",
+                name=definition.name,
+                account_key=account_key,
+                anniversary=parse_anniversary(anniversaries.get(account_key)),
+                benefits=definition.benefits,
+            )
+        )
+
+    config = BenefitsConfig(
+        cards=tuple(cards), due_soon_days=due_soon_days, hurry_days=hurry_days
+    )
+    return config, missing
+
+
+def guess_card(
+    definitions: dict[str, CardDefinition],
+    institution: str | None,
+    names: list[str | None],
+) -> str | None:
+    """Return the card an account most likely is, to pre-select it.
+
+    Only a guess the user confirms, so it errs towards no answer: a definition
+    without match words never guesses, and an exclude word wins over a match.
+    """
+    institution_text = (institution or "").lower()
+    name_text = " ".join(name for name in names if name).lower()
+    everything = f"{institution_text} {name_text}"
+
+    for definition in definitions.values():
+        if not definition.name_words:
+            continue
+        if definition.institutions and not any(
+            word in everything for word in definition.institutions
+        ):
+            continue
+        if not all(word in name_text for word in definition.name_words):
+            continue
+        if any(word in name_text for word in definition.exclude_words):
+            continue
+        return definition.id
     return None

@@ -1,10 +1,57 @@
 # Worklog
 
+## 2026-11-29 — Card benefits move into the UI (beta)
+
+Card benefits are now set up from screens, not a file. After the token step, a
+new optional screen lists every credit card account with a dropdown of known
+cards. Existing users find the same screen under **Configure → Card benefits
+(beta)**; Configure is now a menu, and the old options form is its "settings"
+step. Choices are stored in the entry's options (`benefit_cards`: account key →
+card id, `benefit_anniversaries`: account key → "MM-DD", plus the two windows).
+Everything says "beta", in the screens and in the README.
+
+### Decisions and why
+
+**The file only defines cards; the screen assigns them.** `lunchmoney_benefits.yaml`
+is now optional and only needed for a card missing from `catalog/`. Its cards
+appear in the same dropdown, marked "(your file)". A file entry whose `id`
+matches a shipped card starts from that card, so `skip:` or one corrected
+benefit is enough to fix a shipped definition.
+
+**Account names are the field labels.** The fields are the user's own
+accounts, so there is nothing to translate; the label is the friendly name plus
+the last four digits (and the account key if two still collide).
+
+**Guess once, then respect the answer.** Cards are pre-selected only until the
+screen has been saved once. Saving stores `benefit_cards` even when empty, so
+an account deliberately left on "Not tracked" is not re-guessed on every visit.
+Guessing errs towards no answer: all of a card's name words must match, the
+institution must match when listed, and an exclude word (e.g. "delta" for
+Gold) always wins.
+
+**Card keys are `<account key>_<card id>`.** That keeps entity unique ids
+stable, and lets two accounts hold the same card (a partner's Gold).
+
+**The benefits step can never fail setup.** Any error preparing it — accounts,
+definitions, or something unexpected — logs and finishes setup without it.
+
+**Duplicate transaction rows are dropped by id.** Found by a test: the same row
+returned twice would push a $4.10 Dunkin' spend past a $7 credit.
+
+### Open items
+
+- More ready-made cards (requested).
+- The anniversary date picker shows a full date; only month and day are kept.
+- The earlier open items still apply: the transactions request shape is
+  unverified against Lunch Money, pending transactions are not counted, and
+  none of this has run against a live Home Assistant.
+
 ## 2026-11-29 — Card benefit tracking
 
 Added opt-in tracking of card credits that reset on a schedule (Uber Cash,
 dining credits, Resy, card-year hotel credits). A `lunchmoney_benefits.yaml` in
-the Home Assistant config folder turns it on. It adds a status sensor per
+the Home Assistant config folder turned it on (superseded by the UI setup
+above). It adds a status sensor per
 benefit on the card's own device, plus two hub sensors: **Benefits due soon**
 (unused, expiring within 30 days) and **Benefits: hurry up** (within 5 days).
 Ready-made definitions for Amex Gold and Chase Sapphire Preferred ship in

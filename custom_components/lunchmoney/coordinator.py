@@ -64,7 +64,7 @@ class LunchMoneyCoordinator(DataUpdateCoordinator[dict[str, LunchMoneyAccount]])
         self.primary_currency: str = entry.data.get(CONF_PRIMARY_CURRENCY, "USD")
         self.budget_name: str = entry.data.get(CONF_BUDGET_NAME, "Lunch Money")
 
-        # Set during setup only when the user has a benefits file.
+        # Set during setup only when the user has chosen cards to track.
         self.benefits: LunchMoneyBenefitsCoordinator | None = None
 
         interval = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_MINUTES)

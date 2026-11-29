@@ -6,7 +6,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 
-from .benefits_coordinator import LunchMoneyBenefitsCoordinator, benefits_path
+from .benefits_coordinator import LunchMoneyBenefitsCoordinator, benefits_enabled
 from .const import DOMAIN
 from .coordinator import LunchMoneyConfigEntry, LunchMoneyCoordinator
 
@@ -21,10 +21,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: LunchMoneyConfigEntry) -
     # the problem immediately rather than a set of entities stuck at unknown.
     await coordinator.async_config_entry_first_refresh()
 
-    # Benefit tracking is opt-in by file. Its first refresh is allowed to fail:
-    # a typo in the benefits file should show up as unavailable benefit sensors
-    # and a log line, not as balances that refuse to load.
-    if await hass.async_add_executor_job(benefits_path(hass).is_file):
+    # Benefit tracking is opt-in from the setup screen. Its first refresh is
+    # allowed to fail: a typo in the custom cards file should show up as
+    # unavailable benefit sensors and a log line, not as balances that refuse
+    # to load.
+    if benefits_enabled(entry):
         coordinator.benefits = LunchMoneyBenefitsCoordinator(hass, coordinator)
         await coordinator.benefits.async_refresh()
 

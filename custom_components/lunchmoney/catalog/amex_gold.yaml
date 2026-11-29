@@ -2,11 +2,16 @@
 #
 # Written from Amex's published benefits as of late 2026. Issuers change these
 # often — check the Benefits page in your Amex account, and correct anything
-# here by repeating the benefit's `key` under `benefits:` in your own file.
+# here — see "My card isn't in the list" in the README.
 #
 # Most of these need a one-time enrolment in your Amex account before they pay
 # out. Spending at the merchant only counts if the card itself was used.
 name: Amex Gold
+# Pre-selects this card for an account in the setup screen.
+match:
+  institution: [american express, amex]
+  name: [gold]
+  exclude: [delta, rose gold business, business gold]
 benefits:
   - key: uber_cash
     name: Uber Cash

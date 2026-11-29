@@ -9,19 +9,20 @@ from pathlib import Path
 import pytest
 
 from custom_components.lunchmoney.benefits import (
-    CATALOG_DIR,
     STATUS_DUE_SOON,
     STATUS_HURRY,
     STATUS_OPEN,
     STATUS_USED,
     BenefitsConfigError,
     Transaction,
+    build_config,
     current_period,
     earliest_period_start,
     evaluate,
-    load_config,
-    match_account,
-    parse_config,
+    guess_card,
+    load_catalog,
+    load_definitions,
+    parse_definition,
     transaction_from_api,
 )
 
@@ -36,10 +37,6 @@ def _tx(day: str, amount: str, payee: str, account: str | None = CARD) -> Transa
         original_name="",
         account_key=account,
     )
-
-
-def _one(raw_benefit: dict, **card) -> dict:
-    return {"cards": [{"account": "Gold", "benefits": [raw_benefit], **card}]}
 
 
 UBER = {
@@ -90,15 +87,34 @@ def test_card_year_survives_a_leap_day_anniversary() -> None:
 # --- Evaluation --------------------------------------------------------------
 
 
-def _evaluate(raw: dict, transactions: list[Transaction], today: str):
-    config = parse_config(raw)
-    keys = {card.key: CARD for card in config.cards}
-    return evaluate(config, keys, transactions, date.fromisoformat(today))
+def _definitions(*benefits: dict, card_id: str = "gold") -> dict:
+    return {
+        card_id: parse_definition(
+            {"id": card_id, "name": "Gold", "benefits": list(benefits)}, "test"
+        )
+    }
+
+
+def _evaluate(
+    benefits: list[dict],
+    transactions: list[Transaction],
+    today: str,
+    anniversary: str | None = None,
+    **windows: int,
+):
+    config, missing = build_config(
+        {CARD: "gold"},
+        {CARD: anniversary} if anniversary else {},
+        _definitions(*benefits),
+        **windows,
+    )
+    assert not missing
+    return evaluate(config, transactions, date.fromisoformat(today))
 
 
 def test_spending_at_the_merchant_uses_the_benefit() -> None:
     """A $15 Uber ride uses all of a $10 Uber credit, and no more."""
-    [status] = _evaluate(_one(UBER), [_tx("2026-11-03", "15.00", "Uber")], "2026-11-10")
+    [status] = _evaluate([UBER], [_tx("2026-11-03", "15.00", "Uber")], "2026-11-10")
     assert status.status == STATUS_USED
     assert status.used == Decimal(10)
     assert status.remaining == Decimal(0)
@@ -106,9 +122,8 @@ def test_spending_at_the_merchant_uses_the_benefit() -> None:
 
 def test_ride_and_its_credit_are_not_counted_twice() -> None:
     """The purchase and the credit it earned are one use, not two."""
-    raw = _one({**UBER, "amount": 20, "credit_names": ["uber"]})
     [status] = _evaluate(
-        raw,
+        [{**UBER, "amount": 20, "credit_names": ["uber"]}],
         [_tx("2026-11-03", "8.00", "Uber"), _tx("2026-11-04", "-8.00", "Uber")],
         "2026-11-10",
     )
@@ -117,16 +132,14 @@ def test_ride_and_its_credit_are_not_counted_twice() -> None:
 
 def test_a_statement_credit_alone_counts() -> None:
     """Resy-style benefits are only visible as the credit."""
-    raw = _one(
-        {
-            "key": "resy",
-            "amount": 50,
-            "resets": "semiannual",
-            "credit_names": ["resy"],
-        }
-    )
+    resy = {
+        "key": "resy",
+        "amount": 50,
+        "resets": "semiannual",
+        "credit_names": ["resy"],
+    }
     [status] = _evaluate(
-        raw, [_tx("2026-08-01", "-50", "AMEX Resy Credit")], "2026-11-10"
+        [resy], [_tx("2026-08-01", "-50", "AMEX Resy Credit")], "2026-11-10"
     )
     assert status.status == STATUS_USED
 
@@ -134,7 +147,7 @@ def test_a_statement_credit_alone_counts() -> None:
 def test_other_cards_and_old_periods_do_not_count() -> None:
     """Uber on a different card, or last month, leaves this month's credit open."""
     [status] = _evaluate(
-        _one(UBER),
+        [UBER],
         [
             _tx("2026-11-03", "15.00", "Uber", account="plaid_2"),
             _tx("2026-10-30", "15.00", "Uber"),
@@ -155,63 +168,70 @@ def test_other_cards_and_old_periods_do_not_count() -> None:
 )
 def test_urgency_counts_today(today: str, days_left: int, expected: str) -> None:
     """The last day of the month is "1 day left" and is a hurry-up."""
-    [status] = _evaluate(_one(UBER), [], today)
+    [status] = _evaluate([UBER], [], today)
     assert status.days_left == days_left
     assert status.status == expected
 
 
 def test_far_off_benefits_are_open() -> None:
     """A semiannual credit with months to go is not nagged about."""
-    raw = _one({**UBER, "resets": "semiannual"})
-    [status] = _evaluate(raw, [], "2026-08-01")
+    [status] = _evaluate([{**UBER, "resets": "semiannual"}], [], "2026-08-01")
     assert status.status == STATUS_OPEN
 
 
-def test_windows_come_from_the_file() -> None:
+def test_windows_are_configurable() -> None:
     """Someone who wants a 10-day hurry-up can have one."""
-    raw = {**_one(UBER), "hurry_days": 10}
-    [status] = _evaluate(raw, [], "2026-11-22")
+    [status] = _evaluate([UBER], [], "2026-11-22", hurry_days=10)
     assert status.status == STATUS_HURRY
 
 
-def test_unmatched_card_reports_benefits_unused() -> None:
-    """A typo in `account:` must still show the benefits, not hide them."""
-    config = parse_config(_one(UBER))
-    [status] = evaluate(
-        config, {}, [_tx("2026-11-03", "15", "Uber")], date(2026, 11, 10)
-    )
-    assert status.account_key is None
-    assert status.used == Decimal(0)
+def test_anniversary_drives_card_year_benefits() -> None:
+    """The stored "MM-DD" is what moves a card-year period."""
+    hotel = {**UBER, "key": "hotel", "resets": "card_year"}
+    [status] = _evaluate([hotel], [], "2026-11-29", anniversary="03-15")
+    assert status.period_start == date(2026, 3, 15)
 
 
 def test_earliest_start_covers_the_longest_period() -> None:
     """Transactions must be fetched back to the start of the oldest period."""
-    raw = {
-        "cards": [
-            {"account": "A", "benefits": [UBER]},
-            {
-                "account": "B",
-                "anniversary": "03-15",
-                "benefits": [{**UBER, "key": "hotel", "resets": "card_year"}],
-            },
-        ]
-    }
-    assert earliest_period_start(parse_config(raw), date(2026, 11, 29)) == date(
-        2026, 3, 15
-    )
+    hotel = {**UBER, "key": "hotel", "resets": "card_year"}
+    config, _ = build_config({CARD: "gold"}, {CARD: "03-15"}, _definitions(UBER, hotel))
+    assert earliest_period_start(config, date(2026, 11, 29)) == date(2026, 3, 15)
 
 
-# --- Configuration -----------------------------------------------------------
+def test_a_card_that_no_longer_exists_is_reported() -> None:
+    """A custom card deleted from the file must be named, not silently dropped."""
+    config, missing = build_config({CARD: "gone"}, {}, _definitions(UBER))
+    assert config.cards == ()
+    assert missing == ["gone"]
 
 
-def test_catalog_cards_load_and_can_be_corrected(tmp_path: Path) -> None:
-    """A ready-made card loads, and the user's own entry replaces one benefit."""
+# --- Card definitions --------------------------------------------------------
+
+
+def test_every_catalog_card_is_valid() -> None:
+    """A broken ready-made card would break everyone who uses it."""
+    catalog = load_catalog()
+    assert {"amex_gold", "chase_sapphire_preferred"} <= catalog.keys()
+    for definition in catalog.values():
+        assert definition.benefits, definition.id
+        assert definition.name_words, f"{definition.id} can never be pre-selected"
+
+
+def test_custom_file_adds_and_corrects_cards(tmp_path: Path) -> None:
+    """The file can add a new card and patch one benefit of a shipped card."""
     path = tmp_path / "benefits.yaml"
     path.write_text(
         """
 cards:
-  - card: amex_gold
-    account: Gold Card
+  - id: my_card
+    name: My Card
+    benefits:
+      - key: streaming
+        amount: 7
+        resets: monthly
+        merchants: [netflix]
+  - id: amex_gold
     skip: [dunkin]
     benefits:
       - key: uber_cash
@@ -222,65 +242,73 @@ cards:
 """,
         encoding="utf-8",
     )
-    config = load_config(path)
-    [card] = config.cards
-    benefits = {benefit.key: benefit for benefit in card.benefits}
+    cards = load_definitions(path)
+    gold = {benefit.key: benefit for benefit in cards["amex_gold"].benefits}
 
-    assert card.name == "Amex Gold"
-    assert "dunkin" not in benefits
-    assert benefits["uber_cash"].amount == Decimal(15)
-    assert "resy" in benefits
+    assert cards["my_card"].custom is True
+    assert cards["amex_gold"].name == "Amex Gold"
+    assert "dunkin" not in gold
+    assert gold["uber_cash"].amount == Decimal(15)
+    assert "resy" in gold
+    # Still recognisable, because the match words came from the shipped card.
+    assert cards["amex_gold"].name_words == ("gold",)
 
 
-def test_every_catalog_card_is_valid() -> None:
-    """A broken ready-made card would break everyone who uses it."""
-    for path in CATALOG_DIR.glob("*.yaml"):
-        config = parse_config({"cards": [{"card": path.stem, "account": "x"}]})
-        assert config.cards[0].benefits, path.name
+def test_no_custom_file_is_fine(tmp_path: Path) -> None:
+    """Most people will never create one."""
+    assert load_definitions(tmp_path / "missing.yaml") == load_catalog()
 
 
 @pytest.mark.parametrize(
     ("raw", "message"),
     [
-        ({"cards": [{"benefits": [UBER]}]}, "needs `account`"),
-        (_one({**UBER, "resets": "weekly"}), "resets must be one of"),
-        (_one({k: v for k, v in UBER.items() if k != "amount"}), "missing 'amount'"),
-        (_one({**UBER, "merchants": []}), "needs merchants or credit_names"),
-        (_one(UBER, anniversary="March"), "anniversary"),
-        ({"cards": [{"card": "unobtainium", "account": "x"}]}, "no ready-made card"),
-        ({"cards": [{"card": "amex_gold", "account": "x", "skip": ["nope"]}]}, "nope"),
-        ("just text", "must start with `cards:`"),
+        ({"name": "x", "benefits": [UBER]}, "needs an `id`"),
+        ({"id": "x", "benefits": [{**UBER, "resets": "weekly"}]}, "resets must be"),
+        (
+            {"id": "x", "benefits": [{k: v for k, v in UBER.items() if k != "amount"}]},
+            "missing 'amount'",
+        ),
+        ({"id": "x", "benefits": [{**UBER, "merchants": []}]}, "needs merchants"),
+        ({"id": "x", "benefits": []}, "has no benefits"),
+        ({"id": "x", "benefits": [UBER], "skip": ["nope"]}, "nope"),
     ],
 )
 def test_mistakes_are_explained(raw: object, message: str) -> None:
     """The error is read by whoever edited the file, so it must say what to fix."""
     with pytest.raises(BenefitsConfigError, match=message):
-        parse_config(raw)
+        parse_definition(raw, "test")
 
 
-def test_duplicate_cards_need_their_own_keys() -> None:
-    """Two of the same card would otherwise collide on entity ids."""
-    raw = {
-        "cards": [
-            {"card": "amex_gold", "account": "Mine"},
-            {"card": "amex_gold", "account": "Partner's"},
-        ]
-    }
-    with pytest.raises(BenefitsConfigError, match="share the key"):
-        parse_config(raw)
+def test_a_file_without_cards_is_explained(tmp_path: Path) -> None:
+    """The top-level shape is the easiest thing to get wrong."""
+    path = tmp_path / "benefits.yaml"
+    path.write_text("- id: x\n", encoding="utf-8")
+    with pytest.raises(BenefitsConfigError, match="must start with `cards:`"):
+        load_definitions(path)
+
+
+# --- Guessing ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("institution", "names", "expected"),
+    [
+        ("American Express", ["Gold Card"], "amex_gold"),
+        ("American Express", ["Delta SkyMiles Gold"], None),
+        ("Chase", ["Sapphire Preferred", None], "chase_sapphire_preferred"),
+        ("Chase", ["Sapphire Reserve"], None),
+        ("Chase", ["Freedom", "Penny's Visa"], None),
+        (None, ["Amex Gold"], "amex_gold"),
+    ],
+)
+def test_guessing_errs_towards_no_answer(
+    institution: str | None, names: list[str | None], expected: str | None
+) -> None:
+    """A pre-selected wrong card is worse than none."""
+    assert guess_card(load_catalog(), institution, names) == expected
 
 
 # --- Accounts and transactions -----------------------------------------------
-
-
-def test_account_matching_is_exact() -> None:
-    """ "Gold" must not grab a card that merely contains the word."""
-    [card] = parse_config(_one(UBER)).cards
-    accounts = [
-        ("plaid_1", ["Gold Delta SkyMiles", None]),
-        ("plaid_2", ["gold", "Amex Gold"]),
-    ]
-    assert match_account(card, accounts) == "plaid_2"
 
 
 def test_transactions_from_either_api_version() -> None:

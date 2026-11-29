@@ -20,6 +20,14 @@
         "data_description": {
           "api_key": "Must belong to the same Lunch Money budget as before."
         }
+      },
+      "benefits": {
+        "title": "Track card benefits (beta)",
+        "description": "**Beta.** Tell us which card each of your credit card accounts is, and Home Assistant will show which card credits — Uber Cash, dining credits, hotel credits and the like — you have not used yet, and when they run out.\n\nWe have pre-selected the cards we could recognise. Check each one.\n\n**Card not in the list?** Describe it in a file called `{file}` in your Home Assistant config folder, then open this screen again and it will be listed. The README shows how: {readme_url}\n\nLeave everything on **Not tracked** to skip this. You can turn it on later under **Configure**."
+      },
+      "anniversaries": {
+        "title": "Card anniversaries (beta)",
+        "description": "Some credits reset on your card anniversary — the month and day your card year starts — rather than on 1 January. Pick any date in the right month and day; the year is ignored.\n\nLeave it empty if you are not sure. The calendar year is used until you set it, and you can change it later under **Configure**."
       }
     },
     "error": {
@@ -39,6 +47,13 @@
     "step": {
       "init": {
         "title": "Lunch Money options",
+        "menu_options": {
+          "settings": "Update interval and accounts",
+          "benefits": "Card benefits (beta)"
+        }
+      },
+      "settings": {
+        "title": "Lunch Money options",
         "description": "How often to check, and which accounts to include.",
         "data": {
           "scan_interval": "Update interval",
@@ -50,7 +65,28 @@
           "include_closed": "Create sensors for accounts you have closed in Lunch Money. Off by default, because a closed account's balance never changes again.",
           "api_version": "Leave this on Automatic. It picks the current API and falls back to the older one if the current one stops working. Only pin a version if you have been asked to."
         }
+      },
+      "benefits": {
+        "title": "Card benefits (beta)",
+        "description": "**Beta.** Tell us which card each of your credit card accounts is, and Home Assistant will show which card credits — Uber Cash, dining credits, hotel credits and the like — you have not used yet, and when they run out.\n\nWe have pre-selected the cards we could recognise. Check each one.\n\n**Card not in the list?** Describe it in a file called `{file}` in your Home Assistant config folder, then open this screen again and it will be listed. The README shows how: {readme_url}",
+        "data": {
+          "due_soon_days": "Due-soon window",
+          "hurry_days": "Hurry-up window"
+        },
+        "data_description": {
+          "due_soon_days": "Unused credits expiring within this many days are listed in **Benefits due soon**.",
+          "hurry_days": "Unused credits expiring within this many days are listed in **Benefits: hurry up**."
+        }
+      },
+      "anniversaries": {
+        "title": "Card anniversaries (beta)",
+        "description": "Some credits reset on your card anniversary — the month and day your card year starts — rather than on 1 January. Pick any date in the right month and day; the year is ignored.\n\nLeave it empty if you are not sure. The calendar year is used until you set it, and you can change it later under **Configure**."
       }
+    },
+    "abort": {
+      "not_loaded": "Lunch Money is not loaded right now, so its accounts cannot be listed. Check the integration is working, then try again.",
+      "no_credit_cards": "Lunch Money has no credit card accounts in this budget, so there is nothing to track benefits for.",
+      "custom_cards_invalid": "There is a problem in `{file}`: {error}\n\nFix the file, then open this screen again."
     }
   },
   "selector": {

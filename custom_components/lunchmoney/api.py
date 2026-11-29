@@ -273,7 +273,7 @@ class LunchMoneyApi:
         """Return one account's raw transactions between two dates, inclusive.
 
         Filtered to one account on Lunch Money's side rather than ours: benefit
-        tracking needs only the few cards in the benefits file, and a year of
+        tracking needs only the few cards the user chose, and a year of
         every account's transactions is a lot of pages to fetch to throw away.
 
         Pages are followed until Lunch Money says there are no more, with a hard

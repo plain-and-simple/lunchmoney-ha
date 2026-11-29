@@ -122,45 +122,67 @@ template:
              .days > 30 }}
 ```
 
-## Card benefits
+## Card benefits (beta)
+
+> **Beta.** This is new. The ready-made cards and how a credit is spotted in
+> your transactions may be wrong for your account. Please
+> [open an issue](https://github.com/plain-and-simple/lunchmoney-ha/issues) when
+> something looks off.
 
 Many credit cards give you credits that reset on a schedule — $10 of Uber every
 month, $50 at Resy every half year — and anything you don't use is gone. This
 integration can read your card transactions and tell you which credits are still
 unused, and how long you have left.
 
-It is off until you create a file called `lunchmoney_benefits.yaml` in your Home
-Assistant config folder (the one with `configuration.yaml` in it), then restart
-Home Assistant or reload the integration:
+### Turn it on
+
+- **New setup:** after you paste your token, you're asked which card each of
+  your credit card accounts is. Pick from the list, or leave everything on
+  **Not tracked** to skip it.
+- **Already set up:** **Settings → Devices & services → Lunch Money →
+  Configure → Card benefits (beta)**.
+
+Cards we recognise are pre-selected; check each one. If a card has a credit
+that resets on your card anniversary (Sapphire Preferred's hotel credit, for
+example), you're asked for that date next. It's optional — the calendar year is
+used until you set it.
+
+### My card isn't in the list
+
+Create a file called `lunchmoney_benefits.yaml` in your Home Assistant config
+folder (the one with `configuration.yaml` in it) and describe the card:
 
 ```yaml
 cards:
-  - card: amex_gold                 # use a ready-made card
-    account: Gold Card              # the card's name in Lunch Money, or its last 4
-
-  - card: chase_sapphire_preferred
-    account: Sapphire Preferred
-    anniversary: "03-15"            # when your card year starts (month-day)
-
-  - name: My Other Card             # or describe a card yourself
-    account: "4321"
+  - id: my_card                       # letters, digits, underscores
+    name: My Card                     # what the dropdown shows
     benefits:
       - key: streaming
         name: Streaming credit
         amount: 7
-        resets: monthly             # monthly, quarterly, semiannual, annual, card_year
-        merchants: [netflix, hulu]  # spending here counts
+        resets: monthly               # monthly, quarterly, semiannual, annual, card_year
+        merchants: [netflix, hulu]    # spending here counts
         credit_names: [streaming credit]  # so does a credit with this name
 ```
 
-Ready-made cards live in
-[`custom_components/lunchmoney/catalog/`](custom_components/lunchmoney/catalog/).
-There are only a few. If yours isn't there, describe it yourself as above. To
-fix one benefit on a ready-made card, list it under `benefits:` with the same
-`key`. To hide one, add `skip: [key]`. Issuers change their benefits often, so
-check the catalog against your card's benefits page.
+Then open **Configure → Card benefits (beta)** again. Your card is in the
+dropdown, marked "(your file)". No restart needed.
 
-**What you get**
+To **correct a ready-made card**, use its `id` (the file name in
+[`catalog/`](custom_components/lunchmoney/catalog/), e.g. `amex_gold`) and list
+only what changes. A benefit with the same `key` replaces the shipped one, and
+`skip: [key]` hides one:
+
+```yaml
+cards:
+  - id: amex_gold
+    skip: [dunkin]
+```
+
+If you describe a card others hold too, a pull request adding it to `catalog/`
+gets it into everyone's list.
+
+### What you get
 
 | Entity | What it is |
 | --- | --- |
@@ -168,18 +190,19 @@ check the catalog against your card's benefits page.
 | **Benefits due soon** | How many unused benefits expire within 30 days, with the list. |
 | **Benefits: hurry up** | How many expire within 5 days, with the list. |
 
-Change the two windows with `due_soon_days:` and `hurry_days:` at the top of the
-file. Benefits are checked every 3 hours, and right away when you press
-**Refresh from banks**. Edits to the file are picked up on the next check.
+Change the two windows on the **Card benefits (beta)** screen. Benefits are
+checked every 3 hours, and right away when you press **Refresh from banks**.
 
-**How a benefit counts as used.** Spending on the right card at a matching
+### How a benefit counts as used
+
+Spending on the right card at a matching
 merchant, or a statement credit on that card whose name matches
 `credit_names`. Matching is plain text, ignoring case, against the payee and the
 bank's original description. If a benefit you have used still shows unused,
-look at how the transaction appears in Lunch Money and add that text to
-`merchants` or `credit_names`.
+look at how the transaction appears in Lunch Money and add that text to the
+benefit's `merchants` or `credit_names` in your file, as above.
 
-**Tell me before credits expire:**
+### Tell me before credits expire
 
 ```yaml
 automation:
