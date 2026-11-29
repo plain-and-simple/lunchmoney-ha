@@ -1,5 +1,67 @@
 # Worklog
 
+## 2026-11-29 — Card benefit tracking
+
+Added opt-in tracking of card credits that reset on a schedule (Uber Cash,
+dining credits, Resy, card-year hotel credits). A `lunchmoney_benefits.yaml` in
+the Home Assistant config folder turns it on. It adds a status sensor per
+benefit on the card's own device, plus two hub sensors: **Benefits due soon**
+(unused, expiring within 30 days) and **Benefits: hurry up** (within 5 days).
+Ready-made definitions for Amex Gold and Chase Sapphire Preferred ship in
+`catalog/`.
+
+### Decisions and why
+
+**The integration ships logic, not a list of every card.** Each user describes
+their own cards; the catalog is a convenience anyone can add to with a PR. That
+keeps this from becoming a benefits database someone has to maintain.
+
+**`benefits.py` imports nothing from Home Assistant.** Config parsing, periods
+and matching are plain Python over plain data, so they test in milliseconds and
+can be lifted into a script, a GitHub Action or a web demo unchanged.
+
+**A second coordinator, on a 3-hour interval.** Balances are worth polling
+every few minutes; benefit usage is not, and a year of one card's transactions
+is a heavier request. Keeping them apart also means a broken benefits file or
+a failing transactions call leaves balances untouched. Both have tests.
+
+**Transactions are fetched per card, filtered server-side.** Only the accounts
+named in the file are requested, back to the start of the oldest open period.
+Paged with a 10-page hard stop.
+
+**Spending and credits are compared, not added.** A $15 ride and the $10 credit
+it earned are the same use seen from both sides. The larger of the two counts,
+capped at the benefit amount.
+
+**Account matching is exact, ignoring case.** It matches against name, display
+name, the institution + name label, or the last four digits. A substring match
+would let "Gold" grab "Gold Delta SkyMiles". Unmatched cards still get sensors
+(reported unused, `account_matched: false`) and are listed in
+`unmatched_cards`, so a typo is visible.
+
+**`days_left` counts today.** The last day of a period reads 1, not 0, and
+`hurry_days: 5` means the final five calendar days.
+
+**The file is re-read on every refresh.** Edits take effect on the next check
+or a press of **Refresh from banks**. A newly created file still needs a reload,
+because the coordinator is only built when the file exists at setup.
+
+### Open items
+
+- The transactions request shape (`/transactions` with `start_date`,
+  `end_date`, `plaid_account_id` / `manual_account_id` / `asset_id`, `limit`,
+  `offset`, `has_more`) is written from memory of Lunch Money's docs; the docs
+  and mock server were unreachable from the build environment. Check with
+  `scripts/live_check.py` against the mock server before release.
+- Pending transactions are not requested, so a credit that has not posted yet
+  is not counted.
+- Catalog benefit amounts and merchant names are as published in late 2026 and
+  unverified against a live statement. The Sapphire `chase travel` merchant
+  also matches flights; the statement credit name is the reliable signal.
+- Benefits are left out of diagnostics for now, so the README's "what is kept"
+  list stays accurate.
+- Not tested against a live Home Assistant instance.
+
 ## 2026-07-28 — A core-only freshness table
 
 Added a plain Markdown card to `dashboards/SETUP.md` — account name and the

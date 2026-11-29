@@ -16,6 +16,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .benefit_sensor import async_setup_benefit_sensors
 from .const import PLAID_STATUSES, SOURCE_PLAID
 from .coordinator import LunchMoneyConfigEntry, LunchMoneyCoordinator
 from .entity import LunchMoneyAccountEntity, LunchMoneyHubEntity
@@ -64,6 +65,9 @@ async def async_setup_entry(
 
     _async_add_new_accounts()
     entry.async_on_unload(coordinator.async_add_listener(_async_add_new_accounts))
+
+    # After the accounts, so a benefit sensor's card device already exists.
+    async_setup_benefit_sensors(entry, async_add_entities)
 
 
 class LunchMoneyBalanceSensor(LunchMoneyAccountEntity, SensorEntity):

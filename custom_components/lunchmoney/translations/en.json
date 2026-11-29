@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Connect Lunch Money",
-        "description": "Home Assistant needs an access token to read your balances.\n\nIn Lunch Money, open **Settings › Developers** ({developers_url}) and choose **Request new access token**. Give it a label you will recognise later — something like `Home Assistant` — then copy the token and paste it below.\n\nThe token is read-only as far as this integration is concerned: it only ever fetches accounts and asks Lunch Money to refresh from your banks. It never changes your data.",
+        "description": "Home Assistant needs an access token to read your balances.\n\nIn Lunch Money, open **Settings › Developers** ({developers_url}) and choose **Request new access token**. Give it a label you will recognise later — something like `Home Assistant` — then copy the token and paste it below.\n\nThe token is read-only as far as this integration is concerned: it only ever fetches accounts (plus card transactions, if you turn on benefit tracking) and asks Lunch Money to refresh from your banks. It never changes your data.",
         "data": {
           "api_key": "Access token"
         },
@@ -93,6 +93,21 @@
       },
       "total_liabilities": {
         "name": "Total liabilities"
+      },
+      "benefit": {
+        "name": "Benefit",
+        "state": {
+          "hurry": "Hurry up",
+          "due_soon": "Due soon",
+          "open": "Open",
+          "used": "Used"
+        }
+      },
+      "benefits_due_soon": {
+        "name": "Benefits due soon"
+      },
+      "benefits_hurry": {
+        "name": "Benefits: hurry up"
       }
     },
     "button": {

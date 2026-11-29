@@ -28,16 +28,28 @@ class LunchMoneyHubEntity(CoordinatorEntity[LunchMoneyCoordinator]):
 
         self._attr_unique_id = f"{entry.entry_id}_{suffix}"
         self._attr_translation_key = suffix
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=coordinator.budget_name,
-            manufacturer="Lunch Money",
-            # SERVICE rather than the default, because there is no physical
-            # device here and Home Assistant renders service entries more
-            # sensibly in the device list.
-            entry_type=DeviceEntryType.SERVICE,
-            configuration_url=LUNCH_MONEY_APP_URL,
-        )
+        self._attr_device_info = hub_device_info(coordinator)
+
+
+def hub_device_info(coordinator: LunchMoneyCoordinator) -> DeviceInfo:
+    """Return the budget's hub device, shared by every budget-wide entity."""
+    return DeviceInfo(
+        identifiers={(DOMAIN, coordinator.config_entry.entry_id)},
+        name=coordinator.budget_name,
+        manufacturer="Lunch Money",
+        # SERVICE rather than the default, because there is no physical
+        # device here and Home Assistant renders service entries more
+        # sensibly in the device list.
+        entry_type=DeviceEntryType.SERVICE,
+        configuration_url=LUNCH_MONEY_APP_URL,
+    )
+
+
+def account_device_identifier(
+    coordinator: LunchMoneyCoordinator, account_key: str
+) -> tuple[str, str]:
+    """Return the device identifier for one account."""
+    return (DOMAIN, f"{coordinator.config_entry.entry_id}_{account_key}")
 
 
 class LunchMoneyAccountEntity(CoordinatorEntity[LunchMoneyCoordinator]):
@@ -59,7 +71,7 @@ class LunchMoneyAccountEntity(CoordinatorEntity[LunchMoneyCoordinator]):
         self._attr_device_info = DeviceInfo(
             # Namespaced by entry so two budgets in one Home Assistant never
             # collide on a Lunch Money account id.
-            identifiers={(DOMAIN, f"{entry.entry_id}_{account_key}")},
+            identifiers={account_device_identifier(coordinator, account_key)},
             name=account.friendly_name,
             manufacturer=account.institution_name or "Lunch Money",
             model=_device_model(account),

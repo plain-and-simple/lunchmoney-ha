@@ -122,6 +122,85 @@ template:
              .days > 30 }}
 ```
 
+## Card benefits
+
+Many credit cards give you credits that reset on a schedule — $10 of Uber every
+month, $50 at Resy every half year — and anything you don't use is gone. This
+integration can read your card transactions and tell you which credits are still
+unused, and how long you have left.
+
+It is off until you create a file called `lunchmoney_benefits.yaml` in your Home
+Assistant config folder (the one with `configuration.yaml` in it), then restart
+Home Assistant or reload the integration:
+
+```yaml
+cards:
+  - card: amex_gold                 # use a ready-made card
+    account: Gold Card              # the card's name in Lunch Money, or its last 4
+
+  - card: chase_sapphire_preferred
+    account: Sapphire Preferred
+    anniversary: "03-15"            # when your card year starts (month-day)
+
+  - name: My Other Card             # or describe a card yourself
+    account: "4321"
+    benefits:
+      - key: streaming
+        name: Streaming credit
+        amount: 7
+        resets: monthly             # monthly, quarterly, semiannual, annual, card_year
+        merchants: [netflix, hulu]  # spending here counts
+        credit_names: [streaming credit]  # so does a credit with this name
+```
+
+Ready-made cards live in
+[`custom_components/lunchmoney/catalog/`](custom_components/lunchmoney/catalog/).
+There are only a few. If yours isn't there, describe it yourself as above. To
+fix one benefit on a ready-made card, list it under `benefits:` with the same
+`key`. To hide one, add `skip: [key]`. Issuers change their benefits often, so
+check the catalog against your card's benefits page.
+
+**What you get**
+
+| Entity | What it is |
+| --- | --- |
+| **One sensor per benefit**, on the card's own device | `used`, `open`, `due_soon` or `hurry`, with `remaining`, `days_left` and `period_end` attributes. |
+| **Benefits due soon** | How many unused benefits expire within 30 days, with the list. |
+| **Benefits: hurry up** | How many expire within 5 days, with the list. |
+
+Change the two windows with `due_soon_days:` and `hurry_days:` at the top of the
+file. Benefits are checked every 3 hours, and right away when you press
+**Refresh from banks**. Edits to the file are picked up on the next check.
+
+**How a benefit counts as used.** Spending on the right card at a matching
+merchant, or a statement credit on that card whose name matches
+`credit_names`. Matching is plain text, ignoring case, against the payee and the
+bank's original description. If a benefit you have used still shows unused,
+look at how the transaction appears in Lunch Money and add that text to
+`merchants` or `credit_names`.
+
+**Tell me before credits expire:**
+
+```yaml
+automation:
+  - alias: Card benefits about to expire
+    triggers:
+      - trigger: time
+        at: "09:00:00"
+    conditions:
+      - condition: numeric_state
+        entity_id: sensor.family_budget_benefits_hurry_up
+        above: 0
+    actions:
+      - action: notify.mobile_app
+        data:
+          title: Use these credits now
+          message: >
+            {% for b in state_attr('sensor.family_budget_benefits_hurry_up', 'benefits') %}
+            {{ b.card }} {{ b.benefit }}: ${{ b.remaining }} left, {{ b.days_left }} days
+            {% endfor %}
+```
+
 ## Options
 
 **Settings → Devices & services → Lunch Money → Configure**

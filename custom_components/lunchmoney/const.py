@@ -38,6 +38,14 @@ DEFAULT_SCAN_INTERVAL_MINUTES: Final = 15
 MIN_SCAN_INTERVAL_MINUTES: Final = 5
 MAX_SCAN_INTERVAL_MINUTES: Final = 1440
 
+# Card benefit tracking. Off until this file exists in the Home Assistant config
+# folder, so people who only want balances never see a benefits entity.
+BENEFITS_FILE: Final = "lunchmoney_benefits.yaml"
+
+# Whether a monthly credit has been used changes a few times a month at most,
+# and Lunch Money only syncs with banks a few times a day.
+BENEFITS_SCAN_INTERVAL_HOURS: Final = 3
+
 # Account sources. Manual accounts are typed in by the user; plaid accounts are
 # synced from a real financial institution and are the only ones with a
 # connection status worth surfacing.

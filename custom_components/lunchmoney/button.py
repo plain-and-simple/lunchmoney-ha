@@ -62,3 +62,5 @@ class LunchMoneyRefreshButton(LunchMoneyHubEntity, ButtonEntity):
         # pick up anything Lunch Money had already finished importing, and to
         # give the user immediate visible feedback that the press did something.
         await self.coordinator.async_request_refresh()
+        if self.coordinator.benefits is not None:
+            await self.coordinator.benefits.async_request_refresh()

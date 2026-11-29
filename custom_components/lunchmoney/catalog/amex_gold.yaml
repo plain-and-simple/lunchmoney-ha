@@ -1,0 +1,41 @@
+# American Express Gold Card.
+#
+# Written from Amex's published benefits as of late 2026. Issuers change these
+# often — check the Benefits page in your Amex account, and correct anything
+# here by repeating the benefit's `key` under `benefits:` in your own file.
+#
+# Most of these need a one-time enrolment in your Amex account before they pay
+# out. Spending at the merchant only counts if the card itself was used.
+name: Amex Gold
+benefits:
+  - key: uber_cash
+    name: Uber Cash
+    amount: 10
+    resets: monthly
+    merchants: ["uber"]
+    note: Add the Gold Card to your Uber account; the credit appears as Uber Cash in the app.
+
+  - key: dining_credit
+    name: Dining credit
+    amount: 10
+    resets: monthly
+    merchants: ["grubhub", "cheesecake factory", "goldbelly", "wine.com", "five guys"]
+    credit_names: ["dining credit"]
+    note: Enrolment required.
+
+  - key: dunkin
+    name: Dunkin' credit
+    amount: 7
+    resets: monthly
+    merchants: ["dunkin"]
+    credit_names: ["dunkin"]
+    note: Enrolment required.
+
+  - key: resy
+    name: Resy credit
+    amount: 50
+    resets: semiannual
+    # Resy restaurants bill under their own names, so the purchase cannot be
+    # matched — only the statement credit can.
+    credit_names: ["resy"]
+    note: Enrolment required. Any U.S. Resy restaurant; resets Jan 1 and Jul 1.
