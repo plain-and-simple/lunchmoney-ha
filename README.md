@@ -125,9 +125,8 @@ template:
 ## Card benefits (beta)
 
 > **Beta.** This is new. The ready-made cards and how a credit is spotted in
-> your transactions may be wrong for your account. Please
-> [open an issue](https://github.com/plain-and-simple/lunchmoney-ha/issues) when
-> something looks off.
+> your transactions may be wrong for your account. If something looks off,
+> email [help@plainandsimple.app](mailto:help@plainandsimple.app).
 
 Many credit cards give you credits that reset on a schedule — $10 of Uber every
 month, $50 at Resy every half year — and anything you don't use is gone. This
@@ -295,7 +294,8 @@ them again.
 So: it tells anyone reading where you bank and how much is in each account. If
 that's fine, attach it as-is — it is by far the most useful thing you can send.
 If it isn't, open it in a text editor and replace the balances first, or email
-it instead of posting it. Either is more useful than no diagnostics at all.
+it to [help@plainandsimple.app](mailto:help@plainandsimple.app) instead of
+posting it. Either is more useful than no diagnostics at all.
 
 ## Not included (yet)
 

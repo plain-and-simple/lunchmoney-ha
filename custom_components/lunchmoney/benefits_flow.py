@@ -39,7 +39,13 @@ from .models import LunchMoneyAccount
 
 README_URL = "https://github.com/plain-and-simple/lunchmoney-ha#card-benefits-beta"
 
-PLACEHOLDERS = {"file": BENEFITS_FILE, "readme_url": README_URL}
+SUPPORT_EMAIL = "help@plainandsimple.app"
+
+PLACEHOLDERS = {
+    "file": BENEFITS_FILE,
+    "readme_url": README_URL,
+    "support_email": SUPPORT_EMAIL,
+}
 
 
 def credit_card_labels(accounts: dict[str, LunchMoneyAccount]) -> dict[str, str]:

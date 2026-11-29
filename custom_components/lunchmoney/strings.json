@@ -23,7 +23,7 @@
       },
       "benefits": {
         "title": "Track card benefits (beta)",
-        "description": "**Beta.** Tell us which card each of your credit card accounts is, and Home Assistant will show which card credits — Uber Cash, dining credits, hotel credits and the like — you have not used yet, and when they run out.\n\nWe have pre-selected the cards we could recognise. Check each one.\n\n**Card not in the list?** Describe it in a file called `{file}` in your Home Assistant config folder, then open this screen again and it will be listed. The README shows how: {readme_url}\n\nLeave everything on **Not tracked** to skip this. You can turn it on later under **Configure**."
+        "description": "**Beta.** Tell us which card each of your credit card accounts is, and Home Assistant will show which card credits — Uber Cash, dining credits, hotel credits and the like — you have not used yet, and when they run out.\n\nWe have pre-selected the cards we could recognise. Check each one.\n\n**Card not in the list?** Describe it in a file called `{file}` in your Home Assistant config folder, then open this screen again and it will be listed. The README shows how: {readme_url}\n\nLeave everything on **Not tracked** to skip this. You can turn it on later under **Configure**.\n\nThis is a beta. If something looks wrong, email {support_email}."
       },
       "anniversaries": {
         "title": "Card anniversaries (beta)",
@@ -68,7 +68,7 @@
       },
       "benefits": {
         "title": "Card benefits (beta)",
-        "description": "**Beta.** Tell us which card each of your credit card accounts is, and Home Assistant will show which card credits — Uber Cash, dining credits, hotel credits and the like — you have not used yet, and when they run out.\n\nWe have pre-selected the cards we could recognise. Check each one.\n\n**Card not in the list?** Describe it in a file called `{file}` in your Home Assistant config folder, then open this screen again and it will be listed. The README shows how: {readme_url}",
+        "description": "**Beta.** Tell us which card each of your credit card accounts is, and Home Assistant will show which card credits — Uber Cash, dining credits, hotel credits and the like — you have not used yet, and when they run out.\n\nWe have pre-selected the cards we could recognise. Check each one.\n\n**Card not in the list?** Describe it in a file called `{file}` in your Home Assistant config folder, then open this screen again and it will be listed. The README shows how: {readme_url}\n\nThis is a beta. If something looks wrong, email {support_email}.",
         "data": {
           "due_soon_days": "Due-soon window",
           "hurry_days": "Hurry-up window"

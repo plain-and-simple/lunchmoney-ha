@@ -40,6 +40,10 @@ returned twice would push a $4.10 Dunkin' spend past a $7 credit.
 
 ### Open items
 
+- Added Southwest Rapid Rewards Priority ($75 card-year travel credit). The
+  $99 Southwest Plus card is deliberately not in the catalog: it has no dollar
+  credit that resets, so there is nothing to track. Problems go to
+  help@plainandsimple.app, linked from the screens and the README.
 - More ready-made cards (requested).
 - The anniversary date picker shows a full date; only month and day are kept.
 - The earlier open items still apply: the transactions request shape is

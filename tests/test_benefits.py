@@ -212,7 +212,11 @@ def test_a_card_that_no_longer_exists_is_reported() -> None:
 def test_every_catalog_card_is_valid() -> None:
     """A broken ready-made card would break everyone who uses it."""
     catalog = load_catalog()
-    assert {"amex_gold", "chase_sapphire_preferred"} <= catalog.keys()
+    assert {
+        "amex_gold",
+        "chase_sapphire_preferred",
+        "chase_southwest_priority",
+    } <= catalog.keys()
     for definition in catalog.values():
         assert definition.benefits, definition.id
         assert definition.name_words, f"{definition.id} can never be pre-selected"
@@ -297,6 +301,8 @@ def test_a_file_without_cards_is_explained(tmp_path: Path) -> None:
         ("American Express", ["Delta SkyMiles Gold"], None),
         ("Chase", ["Sapphire Preferred", None], "chase_sapphire_preferred"),
         ("Chase", ["Sapphire Reserve"], None),
+        ("Chase", ["Southwest Rapid Rewards Priority"], "chase_southwest_priority"),
+        ("Chase", ["Southwest Rapid Rewards Plus"], None),
         ("Chase", ["Freedom", "Penny's Visa"], None),
         (None, ["Amex Gold"], "amex_gold"),
     ],
