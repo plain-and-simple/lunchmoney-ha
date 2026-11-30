@@ -1,0 +1,22 @@
+# Delta SkyMiles Gold American Express Card (personal).
+#
+# Checked 2026-11-30 against americanexpress.com and delta.com. Issuers
+# change these often: check the Benefits page in your Amex account, and
+# correct anything here (see "My card isn't in the list" in the README).
+#
+# Not tracked: the $200 Delta flight credit, which is earned by spending
+# $10,000 in a year rather than reset and waiting to be used.
+name: Delta SkyMiles Gold
+annual_fee: 150
+match:
+  institution: [american express, amex]
+  name: [delta, gold]
+  exclude: [business]
+benefits:
+  - key: delta_stays
+    name: Delta Stays credit
+    amount: 100
+    resets: annual
+    merchants: ["delta stays"]
+    credit_names: ["delta stays"]
+    note: Prepaid hotels or vacation rentals booked through Delta Stays on delta.com.

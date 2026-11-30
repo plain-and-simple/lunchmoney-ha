@@ -1,19 +1,22 @@
 # Chase Sapphire Preferred.
 #
-# Written from Chase's published benefits as of late 2026. Issuers change these
-# often — check your Chase account, and correct anything here by repeating the
-# benefit's `key` — see "My card isn't in the list" in the README.
+# Checked 2026-11-30 against chase.com (hotel credit guide) and Chase's June
+# 2026 announcement: the hotel credit doubled from $50 to $100 on June 15,
+# 2026, for new and existing cardmembers. Issuers change these often: check
+# your Chase account, and correct anything here by repeating the benefit's
+# `key` (see "My card isn't in the list" in the README).
 #
 # The hotel credit resets on your card anniversary, not on January 1, so set
 # the anniversary when the setup screen asks for it.
 name: Chase Sapphire Preferred
+annual_fee: 95
 match:
   institution: [chase]
   name: [sapphire, preferred]
 benefits:
   - key: hotel_credit
     name: Hotel credit
-    amount: 50
+    amount: 100
     resets: card_year
     # "chase travel" also matches flights booked there, which do not earn the
     # credit; the statement credit itself is the reliable signal.

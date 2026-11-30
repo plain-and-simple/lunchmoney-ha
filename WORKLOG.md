@@ -1,5 +1,47 @@
 # Worklog
 
+## 2026-11-30 — 15 ready-made cards, fees in the dropdown (0.3.0)
+
+### Decisions and why
+
+**Southwest Priority removed.** Its $75 travel credit ended on Dec 31, 2025.
+The card was written from memory and the user caught it. What is left (7,500
+anniversary points, bags, upgrades) has no dollar amount that can expire unused.
+Anyone who picked it sees it in `missing_cards` until they set it to Not tracked.
+
+**Every card is checked against an issuer source** and has a "Checked
+2026-11-30" line in its file. Issuer sites are blocked from the build
+container, so verification was web search limited to issuer domains
+(americanexpress.com, chase.com, capitalone.com, citi.com, delta.com,
+hilton.com, marriott.com) plus recent third-party sources. Corrections found:
+Sapphire Preferred's hotel credit is $100, not $50 (since June 15, 2026). Amex
+Gold dining partners are now Grubhub/Seamless, Cheesecake Factory, Five Guys,
+Buffalo Wild Wings and Wonder; Goldbelly and Wine.com are gone.
+
+**The 15 are the most popular cards that have credits that reset.** No-credit
+cards (Freedom Unlimited, Double Cash, Active Cash) would only be empty dropdown
+entries. Gold and Sapphire Preferred count towards the 15.
+
+**Left out on purpose**, each explained in its file: spend-unlocked credits
+(Delta Gold flight credit, United $100 travel credit), set-and-forget
+memberships whose charges look like ordinary spending (Uber One, Walmart+),
+in-app promos (DoorDash), per-stay credits (Waldorf/Conrad), TravelBank cash
+(United Avis), one-off 2026 credits, and Global Entry credits.
+
+**`annual_fee` and `month_amounts` added to the card format.** The fee is shown
+in the dropdown ("Amex Gold ($325/yr)", "(no annual fee)") because people know
+cards by it. `month_amounts` exists for Platinum's Uber Cash ($15, $35 in
+December); the sensor's `amount` attribute is now the period's amount.
+
+### Open items
+
+- Credit descriptors (`credit_names`) are best guesses; issuers don't publish
+  them. Credit-only benefits (Reserve travel, Brilliant dining, Aspire resort)
+  need confirming against a real statement.
+- CLEAR+ is $209 on some Amex pages and $219 on others; $209 is used.
+- `disney`, `uber` and `hilton` also match spending that doesn't qualify
+  (Disney parks, Uber Eats for rideshare credits, a Hilton gift shop).
+
 ## 2026-11-30 — Benefits validation fixes (0.2.1)
 
 Fixes from validating 0.2.0 against a real budget.

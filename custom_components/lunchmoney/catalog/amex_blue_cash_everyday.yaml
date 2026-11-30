@@ -1,0 +1,26 @@
+# Blue Cash Everyday Card from American Express.
+#
+# Checked 2026-11-30 against americanexpress.com. Issuers change these often:
+# check the Benefits page in your Amex account, and correct anything here (see
+# "My card isn't in the list" in the README).
+name: Amex Blue Cash Everyday
+annual_fee: 0
+match:
+  institution: [american express, amex]
+  name: [blue cash, everyday]
+benefits:
+  - key: disney_streaming
+    name: Disney streaming credit
+    amount: 7
+    resets: monthly
+    merchants: ["disney", "hulu", "espn"]
+    credit_names: ["disney"]
+    note: Enrolment required. Auto-renewing Disney+, Hulu or ESPN subscriptions bought on their own websites.
+
+  - key: home_chef
+    name: Home Chef credit
+    amount: 15
+    resets: monthly
+    merchants: ["home chef", "homechef"]
+    credit_names: ["home chef"]
+    note: Enrolment required. A Home Chef subscription bought at homechef.com/blue-cash-everyday.

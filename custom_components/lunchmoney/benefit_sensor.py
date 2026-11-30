@@ -148,7 +148,7 @@ class LunchMoneyBenefitSensor(
 
         attributes: dict[str, Any] = {
             "card": status.card.name,
-            "amount": _money(status.benefit.amount),
+            "amount": _money(status.amount),
             "used": _money(status.used),
             "remaining": _money(status.remaining),
             "days_left": status.days_left,

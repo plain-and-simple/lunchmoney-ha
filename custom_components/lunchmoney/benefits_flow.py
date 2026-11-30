@@ -76,14 +76,27 @@ def credit_card_labels(accounts: dict[str, LunchMoneyAccount]) -> dict[str, str]
     return labels
 
 
+def card_label(definition: CardDefinition) -> str:
+    """Return a card's dropdown name: "Amex Gold ($325/yr)".
+
+    The fee is in the name because people often know a card by it, and it
+    tells apart cards from one issuer with similar names.
+    """
+    label = definition.name
+    if (fee := definition.annual_fee) is not None:
+        label = f"{label} (no annual fee)" if fee == 0 else f"{label} (${fee:,.0f}/yr)"
+    if definition.custom:
+        label = f"{label} (your file)"
+    return label
+
+
 def card_options(definitions: dict[str, CardDefinition]) -> list[SelectOptionDict]:
     """Return the dropdown entries: not tracked first, then cards by name."""
     options = [SelectOptionDict(value=BENEFIT_NOT_TRACKED, label="Not tracked")]
     for definition in sorted(definitions.values(), key=lambda d: d.name.lower()):
-        label = (
-            f"{definition.name} (your file)" if definition.custom else definition.name
+        options.append(
+            SelectOptionDict(value=definition.id, label=card_label(definition))
         )
-        options.append(SelectOptionDict(value=definition.id, label=label))
     return options
 
 

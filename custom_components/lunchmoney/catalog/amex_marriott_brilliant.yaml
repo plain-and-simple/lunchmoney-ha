@@ -1,0 +1,19 @@
+# Marriott Bonvoy Brilliant American Express Card.
+#
+# Checked 2026-11-30 against americanexpress.com and marriott.com. Issuers
+# change these often: check the Benefits page in your Amex account, and
+# correct anything here (see "My card isn't in the list" in the README).
+name: Marriott Bonvoy Brilliant
+annual_fee: 650
+match:
+  institution: [american express, amex]
+  name: [brilliant]
+benefits:
+  - key: dining_credit
+    name: Dining credit
+    amount: 25
+    resets: monthly
+    # Any restaurant worldwide counts, so only the statement credit can be
+    # matched.
+    credit_names: ["dining credit"]
+    note: Any restaurant worldwide. Bars, grocery stores and restaurants inside hotels may not count.

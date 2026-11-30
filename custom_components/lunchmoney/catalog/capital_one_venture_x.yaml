@@ -1,0 +1,22 @@
+# Capital One Venture X Rewards.
+#
+# Checked 2026-11-30 against capitalone.com. Issuers change these often:
+# check your Capital One account, and correct anything here (see "My card
+# isn't in the list" in the README).
+#
+# The travel credit runs until your next account anniversary, so set the
+# anniversary when the setup screen asks for it.
+name: Capital One Venture X
+annual_fee: 395
+match:
+  institution: [capital one]
+  name: [venture x]
+  exclude: [business]
+benefits:
+  - key: travel_credit
+    name: Capital One Travel credit
+    amount: 300
+    resets: card_year
+    merchants: ["capital one travel"]
+    credit_names: ["travel credit"]
+    note: Bookings through Capital One Travel only; the credit is applied at checkout.

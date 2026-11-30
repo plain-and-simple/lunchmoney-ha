@@ -1,0 +1,63 @@
+# Chase Sapphire Reserve.
+#
+# Checked 2026-11-30 against chase.com (card page, travel credit guide,
+# StubHub guide) and Chase's announcements. Issuers change these often: check
+# your Chase account, and correct anything here by repeating the benefit's
+# `key` (see "My card isn't in the list" in the README).
+#
+# Not tracked: DoorDash promos (in-app promo codes, invisible in
+# transactions), Apple TV and Apple Music (free subscriptions, not credits),
+# the 2026-only Chase Travel hotel credit, and Global Entry / TSA PreCheck.
+#
+# The travel credit resets on your card anniversary, so set the anniversary
+# when the setup screen asks for it.
+name: Chase Sapphire Reserve
+annual_fee: 795
+match:
+  institution: [chase]
+  name: [sapphire, reserve]
+  exclude: [business]
+benefits:
+  - key: travel_credit
+    name: Travel credit
+    amount: 300
+    resets: card_year
+    # Any travel purchase counts, so only the statement credit can be matched.
+    credit_names: ["travel credit"]
+    note: Applies automatically to any travel purchase.
+
+  - key: dining_credit
+    name: Exclusive Tables dining credit
+    amount: 150
+    resets: semiannual
+    credit_names: ["dining credit", "exclusive tables"]
+    note: Sapphire Reserve Exclusive Tables restaurants booked on OpenTable. Resets Jan 1 and Jul 1.
+
+  - key: the_edit
+    name: The Edit hotel credit
+    amount: 500
+    resets: annual
+    credit_names: ["the edit", "edit credit"]
+    note: Prepaid stays of two nights or more with The Edit by Chase Travel, up to $250 a booking.
+
+  - key: stubhub
+    name: StubHub credit
+    amount: 150
+    resets: semiannual
+    merchants: ["stubhub", "viagogo"]
+    credit_names: ["stubhub"]
+    note: Activation required. StubHub or viagogo tickets, through Dec 31, 2027. Resets Jan 1 and Jul 1.
+
+  - key: lyft
+    name: Lyft credit
+    amount: 10
+    resets: monthly
+    merchants: ["lyft"]
+    note: Save the card in the Lyft app. Through Sep 30, 2027.
+
+  - key: peloton
+    name: Peloton credit
+    amount: 10
+    resets: monthly
+    merchants: ["peloton"]
+    note: Enrol through Peloton. Memberships bought through the Apple or Google app stores don't count. Through Dec 31, 2027.

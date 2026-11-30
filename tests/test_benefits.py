@@ -221,12 +221,67 @@ def test_every_catalog_card_is_valid() -> None:
     catalog = load_catalog()
     assert {
         "amex_gold",
+        "amex_platinum",
         "chase_sapphire_preferred",
-        "chase_southwest_priority",
+        "chase_sapphire_reserve",
     } <= catalog.keys()
+    assert len(catalog) == 15
     for definition in catalog.values():
         assert definition.benefits, definition.id
         assert definition.name_words, f"{definition.id} can never be pre-selected"
+        assert definition.annual_fee is not None, f"{definition.id} has no fee"
+
+
+def test_southwest_priority_is_gone() -> None:
+    """Its $75 travel credit ended on Dec 31, 2025; nothing else resets."""
+    assert "chase_southwest_priority" not in load_catalog()
+
+
+def test_annual_fee_is_read_and_inherited() -> None:
+    """A correction to a shipped card keeps its fee unless it gives one."""
+    base = parse_definition(
+        {"id": "gold", "name": "Gold", "annual_fee": 325, "benefits": [UBER]}, "base"
+    )
+    assert base.annual_fee == Decimal(325)
+    patched = parse_definition({"benefits": [UBER]}, "patch", base=base)
+    assert patched.annual_fee == Decimal(325)
+    with pytest.raises(BenefitsConfigError, match="annual_fee"):
+        parse_definition({"id": "x", "annual_fee": "lots", "benefits": [UBER]}, "x")
+
+
+def test_month_amounts_change_one_month() -> None:
+    """Platinum Uber Cash: $15 a month, $35 in December."""
+    uber = {**UBER, "amount": 15, "month_amounts": {12: 35}}
+    [november] = _evaluate([uber], [_tx("2026-11-03", "20.00", "Uber")], "2026-11-10")
+    assert november.amount == Decimal(15)
+    assert november.status == STATUS_USED
+
+    [december] = _evaluate([uber], [_tx("2026-12-03", "20.00", "Uber")], "2026-12-10")
+    assert december.amount == Decimal(35)
+    assert december.used == Decimal(20)
+    assert december.remaining == Decimal(15)
+    assert december.status != STATUS_USED
+
+
+@pytest.mark.parametrize(
+    ("benefit", "message"),
+    [
+        ({**UBER, "resets": "annual", "month_amounts": {12: 35}}, "monthly"),
+        ({**UBER, "month_amounts": {13: 35}}, "1 to 12"),
+        ({**UBER, "month_amounts": [35]}, "month number"),
+    ],
+)
+def test_bad_month_amounts_are_explained(benefit: dict, message: str) -> None:
+    with pytest.raises(BenefitsConfigError, match=message):
+        parse_definition({"id": "x", "benefits": [benefit]}, "x")
+
+
+def test_platinum_uber_cash_is_bigger_in_december() -> None:
+    uber = next(
+        b for b in load_catalog()["amex_platinum"].benefits if b.key == "uber_cash"
+    )
+    assert uber.amount_for(date(2026, 11, 1)) == Decimal(15)
+    assert uber.amount_for(date(2026, 12, 1)) == Decimal(35)
 
 
 def test_custom_file_adds_and_corrects_cards(tmp_path: Path) -> None:
@@ -305,11 +360,23 @@ def test_a_file_without_cards_is_explained(tmp_path: Path) -> None:
     ("institution", "names", "expected"),
     [
         ("American Express", ["Gold Card"], "amex_gold"),
-        ("American Express", ["Delta SkyMiles Gold"], None),
+        ("American Express", ["Delta SkyMiles Gold"], "amex_delta_gold"),
+        ("American Express", ["Delta SkyMiles Gold Business"], None),
+        ("American Express", ["Platinum Card"], "amex_platinum"),
+        ("American Express", ["Delta SkyMiles Platinum"], "amex_delta_platinum"),
+        ("American Express", ["Delta SkyMiles Reserve"], "amex_delta_reserve"),
+        ("American Express", ["Hilton Honors Surpass"], "amex_hilton_surpass"),
+        ("American Express", ["Hilton Honors Aspire"], "amex_hilton_aspire"),
+        ("American Express", ["Marriott Bonvoy Brilliant"], "amex_marriott_brilliant"),
+        ("American Express", ["Blue Cash Preferred"], "amex_blue_cash_preferred"),
+        ("American Express", ["Blue Cash Everyday"], "amex_blue_cash_everyday"),
         ("Chase", ["Sapphire Preferred", None], "chase_sapphire_preferred"),
-        ("Chase", ["Sapphire Reserve"], None),
-        ("Chase", ["Southwest Rapid Rewards Priority"], "chase_southwest_priority"),
-        ("Chase", ["Southwest Rapid Rewards Plus"], None),
+        ("Chase", ["Sapphire Reserve"], "chase_sapphire_reserve"),
+        ("Chase", ["United Explorer"], "chase_united_explorer"),
+        ("Chase", ["Southwest Rapid Rewards Priority"], None),
+        ("Capital One", ["Venture X Rewards"], "capital_one_venture_x"),
+        ("Capital One", ["Venture Rewards"], None),
+        ("Citi", ["Strata Premier"], "citi_strata_premier"),
         ("Chase", ["Freedom", "Penny's Visa"], None),
         (None, ["Amex Gold"], "amex_gold"),
     ],
@@ -370,29 +437,25 @@ def test_same_amount_on_different_days_is_not_a_duplicate() -> None:
     assert status.duplicates == ()
 
 
-def test_truncated_southwest_descriptors_count() -> None:
-    """Award-ticket taxes post as "SOUTHWES 5262…" and must count."""
-    southwest = load_catalog()["chase_southwest_priority"]
+def test_truncated_airline_descriptors_count() -> None:
+    """Southwest fares post as "SOUTHWES 5262…" and must count."""
+    aspire = load_catalog()["amex_hilton_aspire"]
     config, _ = build_config(
-        {CARD: "chase_southwest_priority"},
-        {CARD: "10-01"},
-        {"chase_southwest_priority": southwest},
+        {CARD: "amex_hilton_aspire"}, {}, {"amex_hilton_aspire": aspire}
     )
-    [status] = evaluate(
+    statuses = evaluate(
         config,
         [
-            _tx("2026-11-01", "14.00", "Southwest Airlines"),
-            _tx("2026-11-08", "20.80", "SOUTHWES 5262183"),
+            _tx("2026-10-08", "20.80", "SOUTHWES 5262183"),
             _tx("2026-11-16", "20.40", "SOUTHWES 5262194"),
-            _tx("2026-11-22", "20.40", "SOUTHWES 5262207"),
-            # Before the card year began, so not counted.
+            # Last quarter, so not counted.
             _tx("2026-09-20", "50.40", "Southwest Airlines"),
         ],
         date(2026, 11, 29),
     )
-    assert status.used == Decimal(75)
-    assert status.status == STATUS_USED
-    assert len(status.counted) == 4
+    flight = next(s for s in statuses if s.benefit.key == "flight_credit")
+    assert flight.used == Decimal("41.20")
+    assert len(flight.counted) == 2
 
 
 def test_punctuation_and_spacing_do_not_matter() -> None:

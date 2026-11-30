@@ -88,6 +88,9 @@ class CardDefinition:
     name_words: tuple[str, ...] = ()
     exclude_words: tuple[str, ...] = ()
     custom: bool = False
+    # Shown next to the name in the setup dropdown, because people often know
+    # a card by its fee ("the $95 Sapphire"). None when the file leaves it out.
+    annual_fee: Decimal | None = None
 
     @property
     def needs_anniversary(self) -> bool:
@@ -110,6 +113,17 @@ class Benefit:
     # benefits are only visible as the statement credit, not the purchase.
     credit_names: tuple[str, ...] = ()
     note: str | None = None
+    # Months (1-12) worth a different amount than usual, for monthly benefits
+    # only: Amex Platinum's Uber Cash is $15 a month but $35 in December.
+    month_amounts: tuple[tuple[int, Decimal], ...] = ()
+
+    def amount_for(self, period_start: date) -> Decimal:
+        """Return what the benefit is worth in the period starting that day."""
+        if self.resets == RESETS_MONTHLY:
+            for month, amount in self.month_amounts:
+                if month == period_start.month:
+                    return amount
+        return self.amount
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,6 +225,8 @@ class BenefitStatus:
     days_left: int
     used: Decimal
     status: str
+    # What the benefit is worth in this period; usually `benefit.amount`.
+    amount: Decimal
     # Everything that matched in this period, oldest first, and which side —
     # purchases or credits — produced `used`.
     counted: tuple[CountedTransaction, ...] = field(default=())
@@ -231,7 +247,7 @@ class BenefitStatus:
     @property
     def remaining(self) -> Decimal:
         """Return how much of the benefit is still on the table."""
-        return max(self.benefit.amount - self.used, Decimal(0))
+        return max(self.amount - self.used, Decimal(0))
 
 
 # --- Periods -----------------------------------------------------------------
@@ -377,7 +393,8 @@ def evaluate_benefit(
         else:
             credited += -transaction.amount
 
-    used = min(max(spent, credited), benefit.amount)
+    amount = benefit.amount_for(start)
+    used = min(max(spent, credited), amount)
     if not counted:
         counted_by = None
     elif credited > spent:
@@ -387,7 +404,7 @@ def evaluate_benefit(
     # Counting today, so the last day of a period reads "1 day left", not 0.
     days_left = (end - today).days + 1
 
-    if used >= benefit.amount:
+    if used >= amount:
         status = STATUS_USED
     elif days_left <= hurry_days:
         status = STATUS_HURRY
@@ -404,6 +421,7 @@ def evaluate_benefit(
         days_left=days_left,
         used=used,
         status=status,
+        amount=amount,
         counted=tuple(counted),
         counted_by=counted_by,
         duplicates=tuple(duplicates),
@@ -499,6 +517,8 @@ def _parse_benefit(raw: Any, where: str) -> Benefit:
             f"{where} needs merchants or credit_names, or nothing can ever match it"
         )
 
+    month_amounts = _month_amounts(raw.get("month_amounts"), resets, where)
+
     return Benefit(
         key=key,
         name=str(raw.get("name") or key),
@@ -507,7 +527,51 @@ def _parse_benefit(raw: Any, where: str) -> Benefit:
         merchants=merchants,
         credit_names=credit_names,
         note=raw.get("note"),
+        month_amounts=month_amounts,
     )
+
+
+def _month_amounts(
+    raw: Any, resets: str, where: str
+) -> tuple[tuple[int, Decimal], ...]:
+    """Validate `month_amounts`, a mapping of month number to amount."""
+    if raw is None:
+        return ()
+    if resets != RESETS_MONTHLY:
+        raise BenefitsConfigError(
+            f"{where}: month_amounts only applies to benefits that reset monthly"
+        )
+    if not isinstance(raw, dict):
+        raise BenefitsConfigError(
+            f"{where}.month_amounts must map a month number to an amount, like 12: 35"
+        )
+    result: list[tuple[int, Decimal]] = []
+    for month, amount in raw.items():
+        try:
+            month_number = int(month)
+            value = Decimal(str(amount))
+        except (TypeError, ValueError, InvalidOperation) as err:
+            raise BenefitsConfigError(
+                f"{where}.month_amounts: {month!r}: {amount!r} is not month: amount"
+            ) from err
+        if not 1 <= month_number <= 12:
+            raise BenefitsConfigError(
+                f"{where}.month_amounts: months are 1 to 12, not {month_number}"
+            )
+        result.append((month_number, value))
+    return tuple(sorted(result))
+
+
+def _annual_fee(raw: Any, where: str) -> Decimal | None:
+    if raw is None:
+        return None
+    try:
+        fee = Decimal(str(raw))
+    except InvalidOperation as err:
+        raise BenefitsConfigError(f"{where}: annual_fee must be a number") from err
+    if fee < 0:
+        raise BenefitsConfigError(f"{where}: annual_fee cannot be negative")
+    return fee
 
 
 def _valid_id(raw: Any, where: str) -> str:
@@ -566,6 +630,11 @@ def parse_definition(
         exclude_words=_patterns(match.get("exclude"), f"{where}.match.exclude")
         or (base.exclude_words if base else ()),
         custom=custom,
+        annual_fee=(
+            _annual_fee(raw["annual_fee"], where)
+            if "annual_fee" in raw
+            else (base.annual_fee if base else None)
+        ),
     )
 
 

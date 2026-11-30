@@ -1,0 +1,18 @@
+# Blue Cash Preferred Card from American Express.
+#
+# Checked 2026-11-30 against americanexpress.com. Issuers change these often:
+# check the Benefits page in your Amex account, and correct anything here (see
+# "My card isn't in the list" in the README).
+name: Amex Blue Cash Preferred
+annual_fee: 95
+match:
+  institution: [american express, amex]
+  name: [blue cash, preferred]
+benefits:
+  - key: disney_streaming
+    name: Disney streaming credit
+    amount: 10
+    resets: monthly
+    merchants: ["disney", "hulu", "espn"]
+    credit_names: ["disney"]
+    note: Enrolment required. Auto-renewing Disney+, Hulu or ESPN subscriptions bought on their own websites.

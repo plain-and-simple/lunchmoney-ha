@@ -1,0 +1,90 @@
+# The Platinum Card from American Express.
+#
+# Checked 2026-11-30 against americanexpress.com (card page, benefits
+# overview, $600 hotel credit page). Issuers change these often: check the
+# Benefits page in your Amex account, and correct anything here (see "My card
+# isn't in the list" in the README).
+#
+# Most of these need enrolment in your Amex account before they pay out.
+# Not tracked: Uber One and Walmart+ (auto-renewing memberships that pay out by
+# themselves once set up, with charges that look like ordinary Uber and Walmart
+# spending), Global Entry / TSA PreCheck (every four or so years). The Saks
+# credit ended on June 30, 2026.
+name: Amex Platinum
+annual_fee: 895
+match:
+  institution: [american express, amex]
+  name: [platinum]
+  exclude: [delta, business, marriott]
+benefits:
+  - key: uber_cash
+    name: Uber Cash
+    amount: 15
+    resets: monthly
+    month_amounts: {12: 35}
+    merchants: ["uber"]
+    note: $15 a month plus a $20 bonus in December. Add the Platinum Card to your Uber account and pick it at checkout. U.S. rides and Uber Eats.
+
+  - key: resy
+    name: Resy credit
+    amount: 100
+    resets: quarterly
+    # Resy restaurants bill under their own names, so only the statement
+    # credit can be matched.
+    credit_names: ["resy"]
+    note: Enrolment required. U.S. Resy restaurants.
+
+  - key: digital_entertainment
+    name: Digital entertainment credit
+    amount: 25
+    resets: monthly
+    merchants: ["disney", "hulu", "espn", "paramount", "peacock", "youtube", "new york times", "nytimes", "wall street journal", "wsj"]
+    credit_names: ["digital entertainment"]
+    note: Enrolment required. Disney+, Hulu, ESPN, Paramount+, Peacock, YouTube Premium or TV, The New York Times, The Wall Street Journal.
+
+  - key: lululemon
+    name: lululemon credit
+    amount: 75
+    resets: quarterly
+    merchants: ["lululemon"]
+    credit_names: ["lululemon"]
+    note: Enrolment required. U.S. lululemon stores (not outlets) and lululemon.com.
+
+  - key: hotel_credit
+    name: Hotel credit
+    amount: 300
+    resets: semiannual
+    # Amex Travel bookings include flights, which don't qualify, so the
+    # statement credit is the signal.
+    credit_names: ["hotel credit", "fine hotels", "hotel collection"]
+    note: Prepaid Fine Hotels + Resorts or The Hotel Collection (two-night minimum) bookings through Amex Travel. Resets Jan 1 and Jul 1.
+
+  - key: airline_fee
+    name: Airline fee credit
+    amount: 200
+    resets: annual
+    # Fees post under the airline's name, like the fares that don't qualify.
+    credit_names: ["airline fee", "airline incidental"]
+    note: Enrolment required. Pick one airline in your Amex account; covers incidentals like bags and seat fees, not fares.
+
+  - key: clear
+    name: CLEAR+ credit
+    amount: 209
+    resets: annual
+    merchants: ["clearme", "clear plus"]
+    credit_names: ["clear"]
+    note: Pay for a CLEAR+ membership with the card. Amex pages list $209 or $219.
+
+  - key: equinox
+    name: Equinox credit
+    amount: 300
+    resets: annual
+    merchants: ["equinox"]
+    note: Enrolment required. Equinox club membership or Equinox+.
+
+  - key: oura
+    name: Oura credit
+    amount: 200
+    resets: annual
+    merchants: ["ouraring", "oura ring"]
+    note: An Oura Ring bought at ouraring.com.
