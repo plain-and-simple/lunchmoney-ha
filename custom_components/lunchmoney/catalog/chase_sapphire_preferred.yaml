@@ -1,0 +1,22 @@
+# Chase Sapphire Preferred.
+#
+# Written from Chase's published benefits as of late 2026. Issuers change these
+# often — check your Chase account, and correct anything here by repeating the
+# benefit's `key` — see "My card isn't in the list" in the README.
+#
+# The hotel credit resets on your card anniversary, not on January 1, so set
+# the anniversary when the setup screen asks for it.
+name: Chase Sapphire Preferred
+match:
+  institution: [chase]
+  name: [sapphire, preferred]
+benefits:
+  - key: hotel_credit
+    name: Hotel credit
+    amount: 50
+    resets: card_year
+    # "chase travel" also matches flights booked there, which do not earn the
+    # credit; the statement credit itself is the reliable signal.
+    merchants: ["chase travel"]
+    credit_names: ["hotel credit", "travel credit"]
+    note: Hotels booked through Chase Travel only.

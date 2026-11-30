@@ -15,13 +15,15 @@ their clipboard.
 from __future__ import annotations
 
 import asyncio
+from datetime import date
 import logging
 from typing import Any
+from urllib.parse import urlencode
 
 import aiohttp
 
 from . import const
-from .const import API_VERSION_AUTO, API_VERSION_V1, API_VERSION_V2
+from .const import API_VERSION_AUTO, API_VERSION_V1, API_VERSION_V2, SOURCE_PLAID
 from .models import LunchMoneyAccount, account_from_manual, account_from_plaid
 
 _LOGGER = logging.getLogger(__name__)
@@ -35,6 +37,11 @@ REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30)
 # an impatient button press, not a failure, so it gets its own return value.
 FETCH_QUEUED = "queued"
 FETCH_TOO_EARLY = "too_early"
+
+# A year of one credit card is a few hundred rows, so one page is the norm. The
+# cap is a backstop against a has_more flag that never turns false.
+TRANSACTION_PAGE_SIZE = 500
+TRANSACTION_MAX_PAGES = 10
 
 
 class LunchMoneyError(Exception):
@@ -259,6 +266,53 @@ class LunchMoneyApi:
             accounts[account.key] = account
 
         return accounts
+
+    async def async_get_transactions(
+        self, account: LunchMoneyAccount, start: date, end: date
+    ) -> list[dict[str, Any]]:
+        """Return one account's raw transactions between two dates, inclusive.
+
+        Filtered to one account on Lunch Money's side rather than ours: benefit
+        tracking needs only the few cards the user chose, and a year of
+        every account's transactions is a lot of pages to fetch to throw away.
+
+        Pages are followed until Lunch Money says there are no more, with a hard
+        stop so a misbehaving `has_more` can never spin through the rate limit.
+        """
+        version = await self.async_resolve_version()
+
+        if account.source == SOURCE_PLAID:
+            filter_key = "plaid_account_id"
+        elif version == API_VERSION_V2:
+            filter_key = "manual_account_id"
+        else:
+            filter_key = "asset_id"
+
+        rows: list[dict[str, Any]] = []
+        for page in range(TRANSACTION_MAX_PAGES):
+            query = urlencode(
+                {
+                    "start_date": start.isoformat(),
+                    "end_date": end.isoformat(),
+                    filter_key: account.account_id,
+                    "limit": TRANSACTION_PAGE_SIZE,
+                    "offset": page * TRANSACTION_PAGE_SIZE,
+                }
+            )
+            body = await self._get_json(version, f"/transactions?{query}")
+            batch = body.get("transactions") or []
+            rows.extend(row for row in batch if isinstance(row, dict))
+            if not body.get("has_more") or len(batch) < TRANSACTION_PAGE_SIZE:
+                break
+        else:
+            _LOGGER.warning(
+                "Stopped after %s pages of transactions for %s; benefit totals"
+                " may be incomplete",
+                TRANSACTION_MAX_PAGES,
+                account.friendly_name,
+            )
+
+        return rows
 
     async def async_trigger_plaid_fetch(self) -> str:
         """Ask Lunch Money to pull fresh data from the user's banks.

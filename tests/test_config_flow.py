@@ -39,6 +39,11 @@ async def test_a_valid_token_creates_the_entry(
         await _start(hass), {CONF_API_KEY: TEST_TOKEN}
     )
 
+    # The fixtures include credit cards, so the optional benefits screen is
+    # offered. Submitting its defaults (nothing recognised) skips it.
+    assert result["step_id"] == "benefits"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+
     assert result["type"] is FlowResultType.CREATE_ENTRY
     # Titled with the budget name so a household running two budgets can tell
     # them apart at a glance.
@@ -143,6 +148,10 @@ async def test_options_are_saved(
 ) -> None:
     """Changing the interval should stick, and as an int rather than a float."""
     result = await hass.config_entries.options.async_init(setup_integration.entry_id)
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "settings"}
+    )
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {

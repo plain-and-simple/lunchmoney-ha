@@ -1,0 +1,25 @@
+# Southwest Rapid Rewards Priority Credit Card (Chase, $229 annual fee).
+#
+# Written from Chase's published benefits as of late 2026. Issuers change these
+# often — check your Chase account, and correct anything here by repeating the
+# benefit's `key` — see "My card isn't in the list" in the README.
+#
+# Only the travel credit is tracked: the anniversary points, boarding and bag
+# perks have no dollar amount that can run out unused.
+#
+# The travel credit resets on your card anniversary, not on January 1, so set
+# the anniversary when the setup screen asks for it.
+name: Southwest Rapid Rewards Priority
+match:
+  institution: [chase]
+  name: [southwest, priority]
+benefits:
+  - key: travel_credit
+    name: Southwest travel credit
+    amount: 75
+    resets: card_year
+    # Any Southwest purchase on the card earns it. A refund from Southwest is
+    # not the credit, so credits only count when named as one.
+    merchants: ["southwest"]
+    credit_names: ["travel credit"]
+    note: Applies automatically to Southwest purchases made with the card.

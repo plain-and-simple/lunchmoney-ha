@@ -52,8 +52,16 @@ def test_every_config_flow_message_exists() -> None:
     for key in re.findall(r'errors\[[^\]]+\] = "([a-z_]+)"', source):
         assert key in STRINGS["config"]["error"], f"missing config.error.{key}"
 
+    # The options flow lives in the same file, so an abort reason may belong to
+    # either flow's section.
+    aborts = {**STRINGS["config"]["abort"], **STRINGS["options"].get("abort", {})}
     for key in re.findall(r'reason="([a-z_]+)"', source):
-        assert key in STRINGS["config"]["abort"], f"missing config.abort.{key}"
+        assert key in aborts, f"missing abort reason {key}"
+
+    for step in re.findall(r'step_id="([a-z_]+)"', source):
+        assert (
+            step in STRINGS["config"]["step"] or step in STRINGS["options"]["step"]
+        ), f"missing step {step}"
 
 
 def test_every_api_version_option_is_labelled() -> None:
