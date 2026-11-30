@@ -8,6 +8,8 @@
 # $10,000 in a year rather than reset and waiting to be used.
 name: Delta SkyMiles Gold
 annual_fee: 150
+# The issuer's page with the card's current benefits.
+benefits_url: https://www.americanexpress.com/us/credit-cards/card/delta-skymiles-gold-american-express-card/
 match:
   institution: [american express, amex]
   name: [delta, gold]

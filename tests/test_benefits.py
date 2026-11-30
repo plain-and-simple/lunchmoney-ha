@@ -230,6 +230,7 @@ def test_every_catalog_card_is_valid() -> None:
         assert definition.benefits, definition.id
         assert definition.name_words, f"{definition.id} can never be pre-selected"
         assert definition.annual_fee is not None, f"{definition.id} has no fee"
+        assert (definition.benefits_url or "").startswith("https://"), definition.id
 
 
 def test_southwest_priority_is_gone() -> None:
@@ -247,6 +248,23 @@ def test_annual_fee_is_read_and_inherited() -> None:
     assert patched.annual_fee == Decimal(325)
     with pytest.raises(BenefitsConfigError, match="annual_fee"):
         parse_definition({"id": "x", "annual_fee": "lots", "benefits": [UBER]}, "x")
+
+
+def test_benefits_url_is_read_inherited_and_checked() -> None:
+    """A correction keeps the shipped link; a link must be a web address."""
+    base = parse_definition(
+        {"id": "gold", "benefits_url": "https://example.com/gold", "benefits": [UBER]},
+        "base",
+    )
+    assert base.benefits_url == "https://example.com/gold"
+    patched = parse_definition({"benefits": [UBER]}, "patch", base=base)
+    assert patched.benefits_url == "https://example.com/gold"
+    config, _ = build_config({CARD: "gold"}, {}, {"gold": base})
+    assert config.cards[0].benefits_url == "https://example.com/gold"
+    with pytest.raises(BenefitsConfigError, match="benefits_url"):
+        parse_definition(
+            {"id": "x", "benefits_url": "example.com", "benefits": [UBER]}, "x"
+        )
 
 
 def test_month_amounts_change_one_month() -> None:

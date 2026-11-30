@@ -9,6 +9,8 @@
 # also matches; check `transactions` on the sensor if in doubt.
 name: Citi Strata Premier
 annual_fee: 95
+# The issuer's page with the card's current benefits.
+benefits_url: https://www.citi.com/credit-cards/citi-strata-premier-credit-card
 match:
   institution: [citi]
   name: [premier]

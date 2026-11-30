@@ -184,6 +184,7 @@ cards:
   - id: my_card                       # letters, digits, underscores
     name: My Card                     # what the dropdown shows
     annual_fee: 95                    # optional, shown in the dropdown
+    benefits_url: https://example.com/my-card  # optional, the card's benefits page
     benefits:
       - key: streaming
         name: Streaming credit
@@ -223,6 +224,19 @@ gets it into everyone's list.
 | **One sensor per benefit**, on the card's own device | `used`, `open`, `due_soon` or `hurry`, with `remaining`, `days_left` and `period_end` attributes. |
 | **Benefits due soon** | How many unused benefits expire within 30 days, with the list. |
 | **Benefits: hurry up** | How many expire within 5 days, with the list. |
+
+**Full benefits list.** Each tracked card's device has a **Visit** link to the
+issuer's page for that card, and every benefit sensor has the same link in its
+`benefits_url` attribute. To put it on a dashboard:
+
+```yaml
+type: button
+name: Amex Gold benefits
+icon: mdi:open-in-new
+tap_action:
+  action: url
+  url_path: https://www.americanexpress.com/us/credit-cards/card/gold-card/
+```
 
 Change the two windows on the **Card benefits (beta)** screen. Benefits are
 checked every 3 hours, and right away when you press **Refresh from banks**.

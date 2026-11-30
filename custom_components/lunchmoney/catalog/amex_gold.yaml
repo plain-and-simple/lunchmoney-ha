@@ -9,6 +9,8 @@
 # out. Spending at the merchant only counts if the card itself was used.
 name: Amex Gold
 annual_fee: 325
+# The issuer's page with the card's current benefits.
+benefits_url: https://www.americanexpress.com/us/credit-cards/card/gold-card/
 # Pre-selects this card for an account in the setup screen.
 match:
   institution: [american express, amex]

@@ -13,6 +13,8 @@
 # when the setup screen asks for it.
 name: Chase Sapphire Reserve
 annual_fee: 795
+# The issuer's page with the card's current benefits.
+benefits_url: https://creditcards.chase.com/rewards-credit-cards/sapphire/reserve
 match:
   institution: [chase]
   name: [sapphire, reserve]

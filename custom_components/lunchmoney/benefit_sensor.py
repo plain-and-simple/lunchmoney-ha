@@ -12,6 +12,7 @@ from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.core import callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -25,6 +26,7 @@ from .benefits import (
     Transaction,
 )
 from .benefits_coordinator import LunchMoneyBenefitsCoordinator
+from .const import CONF_BENEFIT_CARDS
 from .coordinator import LunchMoneyConfigEntry
 from .entity import account_device_identifier, hub_device_info
 
@@ -34,6 +36,8 @@ def async_setup_benefit_sensors(
     entry: LunchMoneyConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     """Add benefit sensors now, and again for benefits added to the file later."""
+    _async_clear_untracked_links(entry)
+
     benefits = entry.runtime_data.benefits
     if benefits is None:
         return
@@ -62,6 +66,26 @@ def async_setup_benefit_sensors(
 
     _async_add_new_benefits()
     entry.async_on_unload(benefits.async_add_listener(_async_add_new_benefits))
+
+
+@callback
+def _async_clear_untracked_links(entry: LunchMoneyConfigEntry) -> None:
+    """Remove the benefits link from accounts no longer tracked as a card.
+
+    Tracked cards get their link from their benefit sensors' device info.
+    Untracking a card removes those sensors but would leave the link behind.
+    """
+    balances = entry.runtime_data
+    tracked = set(entry.options.get(CONF_BENEFIT_CARDS) or {})
+    registry = dr.async_get(balances.hass)
+    for key in balances.data or {}:
+        if key in tracked:
+            continue
+        device = registry.async_get_device(
+            identifiers={account_device_identifier(balances, key)}
+        )
+        if device is not None and device.configuration_url:
+            registry.async_update_device(device.id, configuration_url=None)
 
 
 def _money(value: Any) -> float:
@@ -119,7 +143,9 @@ class LunchMoneyBenefitSensor(
         # Benefit names come from the card definition, not translations.
         self._attr_name = status.benefit.name
         self._attr_device_info = DeviceInfo(
-            identifiers={account_device_identifier(balances, status.card.account_key)}
+            identifiers={account_device_identifier(balances, status.card.account_key)},
+            # The "Visit" link on the card's device page.
+            configuration_url=status.card.benefits_url,
         )
 
     @property
@@ -155,6 +181,7 @@ class LunchMoneyBenefitSensor(
             "period_start": status.period_start.isoformat(),
             "period_end": status.period_end.isoformat(),
             "resets": status.benefit.resets,
+            "benefits_url": status.card.benefits_url,
             "last_used": (
                 status.matches[-1].date.isoformat() if status.matches else None
             ),

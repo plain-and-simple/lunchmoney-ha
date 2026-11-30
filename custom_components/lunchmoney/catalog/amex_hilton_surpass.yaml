@@ -5,6 +5,8 @@
 # correct anything here (see "My card isn't in the list" in the README).
 name: Hilton Honors Surpass
 annual_fee: 150
+# The issuer's page with the card's current benefits.
+benefits_url: https://www.americanexpress.com/us/credit-cards/card/hilton-honors-surpass/
 match:
   institution: [american express, amex]
   name: [surpass]

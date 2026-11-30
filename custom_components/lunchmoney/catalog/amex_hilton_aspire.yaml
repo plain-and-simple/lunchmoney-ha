@@ -9,6 +9,8 @@
 # rather than resetting.
 name: Hilton Honors Aspire
 annual_fee: 550
+# The issuer's page with the card's current benefits.
+benefits_url: https://www.americanexpress.com/us/credit-cards/card/hilton-honors-aspire/
 match:
   institution: [american express, amex]
   name: [aspire]
