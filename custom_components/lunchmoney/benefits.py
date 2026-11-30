@@ -91,6 +91,9 @@ class CardDefinition:
     # Shown next to the name in the setup dropdown, because people often know
     # a card by its fee ("the $95 Sapphire"). None when the file leaves it out.
     annual_fee: Decimal | None = None
+    # The issuer's public page listing the card's current benefits. Shown as
+    # the "Visit" link on the card's device and as a sensor attribute.
+    benefits_url: str | None = None
 
     @property
     def needs_anniversary(self) -> bool:
@@ -137,6 +140,7 @@ class Card:
     account_key: str
     anniversary: tuple[int, int] | None
     benefits: tuple[Benefit, ...]
+    benefits_url: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -562,6 +566,17 @@ def _month_amounts(
     return tuple(sorted(result))
 
 
+def _benefits_url(raw: Any, where: str) -> str | None:
+    if raw is None:
+        return None
+    url = str(raw).strip()
+    if not url.startswith(("https://", "http://")):
+        raise BenefitsConfigError(
+            f"{where}: benefits_url must be a web address starting with https://"
+        )
+    return url
+
+
 def _annual_fee(raw: Any, where: str) -> Decimal | None:
     if raw is None:
         return None
@@ -634,6 +649,11 @@ def parse_definition(
             _annual_fee(raw["annual_fee"], where)
             if "annual_fee" in raw
             else (base.annual_fee if base else None)
+        ),
+        benefits_url=(
+            _benefits_url(raw["benefits_url"], where)
+            if "benefits_url" in raw
+            else (base.benefits_url if base else None)
         ),
     )
 
@@ -726,6 +746,7 @@ def build_config(
                 account_key=account_key,
                 anniversary=parse_anniversary(anniversaries.get(account_key)),
                 benefits=definition.benefits,
+                benefits_url=definition.benefits_url,
             )
         )
 

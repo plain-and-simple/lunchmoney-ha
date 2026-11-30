@@ -12,6 +12,8 @@
 # credit ended on June 30, 2026.
 name: Amex Platinum
 annual_fee: 895
+# The issuer's page with the card's current benefits.
+benefits_url: https://www.americanexpress.com/us/credit-cards/card/platinum/
 match:
   institution: [american express, amex]
   name: [platinum]

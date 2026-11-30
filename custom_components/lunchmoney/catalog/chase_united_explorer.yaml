@@ -12,6 +12,8 @@
 # anniversary when the setup screen asks for it.
 name: United Explorer
 annual_fee: 150
+# The issuer's page with the card's current benefits.
+benefits_url: https://creditcards.chase.com/travel-credit-cards/united/united-explorer
 match:
   institution: [chase]
   name: [united, explorer]

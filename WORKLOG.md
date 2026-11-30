@@ -1,5 +1,28 @@
 # Worklog
 
+## 2026-11-30 — Links to each card's benefits page (0.3.1)
+
+### Decisions and why
+
+**A link on the card's device, not a new entity.** Home Assistant has no link
+entity, and a sensor whose state is a URL clutters the entity list and records
+a pointless history. The device's `configuration_url` gives a built-in "Visit"
+button next to the balance and benefit sensors. Every benefit sensor also has a
+`benefits_url` attribute for dashboards and notifications.
+
+**The issuer's public card page.** It lists current benefits without a login.
+The in-account benefits pages are more complete but need a login and differ by
+issuer. Custom cards can set `benefits_url` in the file.
+
+**Untracking a card clears its link.** The link arrives through the benefit
+sensors' device info, so removing those sensors would otherwise leave it
+behind. Sensor setup clears the link on every account that isn't tracked.
+
+### Open items
+
+- The URLs come from issuer-limited search results; the issuer sites are blocked
+  from the build container. Click a few after release to confirm.
+
 ## 2026-11-30 — 15 ready-made cards, fees in the dropdown (0.3.0)
 
 ### Decisions and why

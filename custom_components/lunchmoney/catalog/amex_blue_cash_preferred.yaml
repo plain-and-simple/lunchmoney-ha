@@ -5,6 +5,8 @@
 # "My card isn't in the list" in the README).
 name: Amex Blue Cash Preferred
 annual_fee: 95
+# The issuer's page with the card's current benefits.
+benefits_url: https://www.americanexpress.com/us/credit-cards/card/blue-cash-preferred/
 match:
   institution: [american express, amex]
   name: [blue cash, preferred]

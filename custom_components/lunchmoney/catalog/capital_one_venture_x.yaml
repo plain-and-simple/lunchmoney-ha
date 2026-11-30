@@ -8,6 +8,8 @@
 # anniversary when the setup screen asks for it.
 name: Capital One Venture X
 annual_fee: 395
+# The issuer's page with the card's current benefits.
+benefits_url: https://www.capitalone.com/credit-cards/venture-x/
 match:
   institution: [capital one]
   name: [venture x]

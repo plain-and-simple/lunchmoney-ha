@@ -10,6 +10,8 @@
 # the anniversary when the setup screen asks for it.
 name: Chase Sapphire Preferred
 annual_fee: 95
+# The issuer's page with the card's current benefits.
+benefits_url: https://creditcards.chase.com/rewards-credit-cards/sapphire/preferred
 match:
   institution: [chase]
   name: [sapphire, preferred]

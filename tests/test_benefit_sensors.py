@@ -202,6 +202,46 @@ async def test_benefit_sits_on_the_card_device(
     assert (DOMAIN, f"{entry.entry_id}_{GOLD}") in device.identifiers
 
 
+GOLD_URL = "https://www.americanexpress.com/us/credit-cards/card/gold-card/"
+
+
+async def test_card_device_links_to_its_benefits_page(
+    hass: HomeAssistant,
+    benefits_entry: MockConfigEntry,
+    mock_v2: AiohttpClientMocker,
+    frozen_today: FrozenDateTimeFactory,
+) -> None:
+    """The card's device has a Visit link, and every sensor carries it too."""
+    mock_v2.get(f"{API_BASE_V2}/transactions", json=TRANSACTIONS)
+    entry = await _setup(hass, benefits_entry)
+    devices = dr.async_get(hass)
+
+    def link(account: str) -> str | None:
+        device = devices.async_get_device(
+            identifiers={(DOMAIN, f"{entry.entry_id}_{account}")}
+        )
+        return device.configuration_url
+
+    assert link(GOLD) == GOLD_URL
+    assert link(SAPPHIRE) == (
+        "https://creditcards.chase.com/rewards-credit-cards/sapphire/preferred"
+    )
+    uber = _state(hass, entry, f"benefit_{GOLD}_amex_gold_uber_cash")
+    assert uber.attributes["benefits_url"] == GOLD_URL
+
+    # Untracking a card takes its link away too.
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            CONF_BENEFIT_CARDS: {GOLD: "amex_gold"},
+            CONF_BENEFIT_ANNIVERSARIES: {},
+        },
+    )
+    await hass.async_block_till_done()
+    assert link(SAPPHIRE) is None
+    assert link(GOLD) == GOLD_URL
+
+
 async def test_custom_cards_from_the_file_are_tracked(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,
