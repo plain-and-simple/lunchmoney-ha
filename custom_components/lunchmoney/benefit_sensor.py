@@ -22,6 +22,7 @@ from .benefits import (
     STATUS_HURRY,
     STATUSES,
     BenefitStatus,
+    Transaction,
 )
 from .benefits_coordinator import LunchMoneyBenefitsCoordinator
 from .coordinator import LunchMoneyConfigEntry
@@ -65,6 +66,22 @@ def async_setup_benefit_sensors(
 
 def _money(value: Any) -> float:
     return round(float(value), 2)
+
+
+# Attributes are stored on every state change, so the lists are capped. A
+# monthly credit rarely has more than a handful of matches.
+MAX_LISTED = 25
+
+
+def _transaction_row(transaction: Transaction, kind: str | None = None) -> dict:
+    row: dict[str, Any] = {
+        "date": transaction.date.isoformat(),
+        "payee": transaction.payee or transaction.original_name,
+        "amount": _money(abs(transaction.amount)),
+    }
+    if kind is not None:
+        row["kind"] = kind
+    return row
 
 
 def _summary_row(status: BenefitStatus) -> dict[str, Any]:
@@ -141,9 +158,34 @@ class LunchMoneyBenefitSensor(
             "last_used": (
                 status.matches[-1].date.isoformat() if status.matches else None
             ),
+            # What counted towards this benefit in the current period, so a
+            # missed merchant or a wrong period start is visible right here.
+            # `counted_by` says whether purchases or statement credits set
+            # `used`; each row is labelled `purchase` or `credit`.
+            "counted_by": status.counted_by,
+            "transactions": [
+                _transaction_row(item.transaction, item.kind)
+                for item in status.counted[-MAX_LISTED:]
+            ],
+            "duplicates_ignored": [
+                _transaction_row(item) for item in status.duplicates[-MAX_LISTED:]
+            ],
         }
         if status.benefit.resets == RESETS_CARD_YEAR:
             attributes["anniversary_set"] = status.card.anniversary is not None
+            anniversary = status.card.anniversary
+            attributes["anniversary"] = (
+                f"{anniversary[0]:02d}-{anniversary[1]:02d}" if anniversary else None
+            )
+            check = self.coordinator.data.anniversary_checks.get(status.card.key)
+            if check is not None:
+                # ok, mismatch, not_set or no_fee_found. A mismatch also
+                # raises a notice in Settings → Repairs.
+                attributes["anniversary_check"] = check.status
+                attributes["last_annual_fee"] = (
+                    _transaction_row(check.fee) if check.fee else None
+                )
+                attributes["suggested_anniversary"] = check.suggested
         if status.benefit.note:
             attributes["note"] = status.benefit.note
         return attributes

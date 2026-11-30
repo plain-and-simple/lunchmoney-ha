@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+import re
 from typing import Any
 
 import yaml
@@ -56,6 +57,10 @@ STATUS_DUE_SOON = "due_soon"
 STATUS_OPEN = "open"
 STATUS_USED = "used"
 STATUSES = [STATUS_HURRY, STATUS_DUE_SOON, STATUS_OPEN, STATUS_USED]
+
+# How a counted transaction relates to its benefit.
+KIND_PURCHASE = "purchase"
+KIND_CREDIT = "credit"
 
 DEFAULT_DUE_SOON_DAYS = 30
 DEFAULT_HURRY_DAYS = 5
@@ -145,8 +150,54 @@ class Transaction:
 
     @property
     def search_text(self) -> str:
-        """Return everything a merchant pattern is allowed to match, lowered."""
-        return f"{self.payee} {self.original_name}".lower()
+        """Return everything a merchant pattern is allowed to match, normalised."""
+        return normalise_text(f"{self.payee} {self.original_name}")
+
+    @property
+    def duplicate_key(self) -> tuple[object, ...]:
+        """Return what makes two rows the same purchase imported twice.
+
+        Lunch Money sometimes imports one purchase twice: same day, same payee,
+        same amount, same card, both cleared, but different transaction ids.
+        """
+        return (
+            self.date,
+            self.amount,
+            self.account_key,
+            normalise_text(self.payee or self.original_name),
+        )
+
+
+def normalise_text(text: str) -> str:
+    """Lower-case and reduce punctuation to single spaces.
+
+    Bank descriptors are written every which way — "UBER *TRIP", "Dunkin'",
+    "WINE.COM" — so patterns and transactions are both reduced to the same
+    plain form before comparing.
+    """
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", text.lower()).split())
+
+
+def pattern_matches(pattern: str, text: str) -> bool:
+    """Return whether a normalised pattern appears in normalised text.
+
+    Also tried with spaces removed, so "five guys" finds "FIVEGUYS 1234" and
+    "southwest air" finds "SOUTHWESTAIR". Truncated descriptors ("SOUTHWES
+    5262…") are handled by catalog patterns being short stems, not here.
+    """
+    if not pattern:
+        return False
+    if pattern in text:
+        return True
+    return pattern.replace(" ", "") in text.replace(" ", "")
+
+
+@dataclass(frozen=True, slots=True)
+class CountedTransaction:
+    """A transaction that counted towards a benefit, and how."""
+
+    transaction: Transaction
+    kind: str  # KIND_PURCHASE or KIND_CREDIT
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,7 +211,17 @@ class BenefitStatus:
     days_left: int
     used: Decimal
     status: str
-    matches: tuple[Transaction, ...] = field(default=())
+    # Everything that matched in this period, oldest first, and which side —
+    # purchases or credits — produced `used`.
+    counted: tuple[CountedTransaction, ...] = field(default=())
+    counted_by: str | None = None
+    # Rows ignored as a second import of a purchase already counted.
+    duplicates: tuple[Transaction, ...] = field(default=())
+
+    @property
+    def matches(self) -> tuple[Transaction, ...]:
+        """Return the counted transactions themselves, oldest first."""
+        return tuple(item.transaction for item in self.counted)
 
     @property
     def key(self) -> str:
@@ -235,12 +296,35 @@ def earliest_period_start(config: BenefitsConfig, today: date) -> date:
     return min(starts, default=today)
 
 
+# How far back to look for an annual fee: a year, plus slack for a fee that
+# posts a few weeks after the anniversary.
+FEE_LOOKBACK_DAYS = 400
+
+
+def fetch_start(config: BenefitsConfig, account_key: str, today: date) -> date:
+    """Return how far back one account's transactions are needed.
+
+    Far enough for every benefit's current period, and for a card with a
+    card-year benefit, far enough to find its last annual fee — which is how a
+    wrong anniversary gets noticed.
+    """
+    starts = [today]
+    for card in config.cards:
+        if card.account_key != account_key:
+            continue
+        for benefit in card.benefits:
+            starts.append(current_period(benefit.resets, today, card.anniversary)[0])
+            if benefit.resets == RESETS_CARD_YEAR:
+                starts.append(today - timedelta(days=FEE_LOOKBACK_DAYS))
+    return min(starts)
+
+
 # --- Evaluation --------------------------------------------------------------
 
 
 def _matches(patterns: tuple[str, ...], transaction: Transaction) -> bool:
     text = transaction.search_text
-    return any(pattern in text for pattern in patterns)
+    return any(pattern_matches(pattern, text) for pattern in patterns)
 
 
 def evaluate_benefit(
@@ -263,21 +347,43 @@ def evaluate_benefit(
 
     spent = Decimal(0)
     credited = Decimal(0)
-    matches: list[Transaction] = []
+    counted: list[CountedTransaction] = []
+    duplicates: list[Transaction] = []
+    seen: set[tuple[object, ...]] = set()
 
-    for transaction in transactions:
+    for transaction in sorted(transactions, key=lambda item: item.date):
         if transaction.account_key != card.account_key:
             continue
         if not start <= transaction.date <= end:
             continue
         if transaction.amount > 0 and _matches(benefit.merchants, transaction):
-            spent += transaction.amount
-            matches.append(transaction)
+            kind = KIND_PURCHASE
         elif transaction.amount < 0 and _matches(benefit.credit_names, transaction):
+            kind = KIND_CREDIT
+        else:
+            continue
+
+        # A second identical row is far more often a double import than two
+        # identical purchases on one day. Erring this way can only under-count,
+        # which shows as "unused" — a nudge, never a missed deadline.
+        if transaction.duplicate_key in seen:
+            duplicates.append(transaction)
+            continue
+        seen.add(transaction.duplicate_key)
+
+        counted.append(CountedTransaction(transaction, kind))
+        if kind == KIND_PURCHASE:
+            spent += transaction.amount
+        else:
             credited += -transaction.amount
-            matches.append(transaction)
 
     used = min(max(spent, credited), benefit.amount)
+    if not counted:
+        counted_by = None
+    elif credited > spent:
+        counted_by = KIND_CREDIT
+    else:
+        counted_by = KIND_PURCHASE
     # Counting today, so the last day of a period reads "1 day left", not 0.
     days_left = (end - today).days + 1
 
@@ -298,7 +404,9 @@ def evaluate_benefit(
         days_left=days_left,
         used=used,
         status=status,
-        matches=tuple(sorted(matches, key=lambda item: item.date)),
+        counted=tuple(counted),
+        counted_by=counted_by,
+        duplicates=tuple(duplicates),
     )
 
 
@@ -363,7 +471,7 @@ def _patterns(raw: Any, where: str) -> tuple[str, ...]:
         raw = [raw]
     if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
         raise BenefitsConfigError(f"{where} must be a list of text")
-    return tuple(item.strip().lower() for item in raw if item.strip())
+    return tuple(normalise_text(item) for item in raw if normalise_text(item))
 
 
 def _parse_benefit(raw: Any, where: str) -> Benefit:
@@ -568,8 +676,8 @@ def guess_card(
     Only a guess the user confirms, so it errs towards no answer: a definition
     without match words never guesses, and an exclude word wins over a match.
     """
-    institution_text = (institution or "").lower()
-    name_text = " ".join(name for name in names if name).lower()
+    institution_text = normalise_text(institution or "")
+    name_text = normalise_text(" ".join(name for name in names if name))
     everything = f"{institution_text} {name_text}"
 
     for definition in definitions.values():
@@ -585,3 +693,76 @@ def guess_card(
             continue
         return definition.id
     return None
+
+
+# --- Anniversary check -------------------------------------------------------
+
+# How an annual fee is described on a statement. Normalised, like merchants.
+ANNUAL_FEE_PATTERNS = ("annual fee", "annual membership", "membership fee")
+
+# How far the saved anniversary may sit from the fee's posting date before it
+# is flagged. Tight on purpose: a placeholder a few weeks off still shifts
+# every card-year period. The notice says "check", not "wrong", because some
+# issuers post the fee on the statement after the anniversary.
+ANNIVERSARY_TOLERANCE_DAYS = 7
+
+ANNIVERSARY_OK = "ok"
+ANNIVERSARY_NOT_SET = "not_set"
+ANNIVERSARY_MISMATCH = "mismatch"
+ANNIVERSARY_NO_FEE = "no_fee_found"
+
+
+@dataclass(frozen=True, slots=True)
+class AnniversaryCheck:
+    """Whether a card's anniversary agrees with its last annual fee."""
+
+    status: str
+    fee: Transaction | None = None
+
+    @property
+    def suggested(self) -> str | None:
+        """Return the fee's month and day as "MM-DD", the likely anniversary."""
+        if self.fee is None:
+            return None
+        return f"{self.fee.date.month:02d}-{self.fee.date.day:02d}"
+
+
+def find_annual_fee(
+    transactions: list[Transaction], account_key: str
+) -> Transaction | None:
+    """Return the most recent annual fee charged to an account, if any."""
+    fees = [
+        transaction
+        for transaction in transactions
+        if transaction.account_key == account_key
+        and transaction.amount > 0
+        and any(
+            pattern_matches(pattern, transaction.search_text)
+            for pattern in ANNUAL_FEE_PATTERNS
+        )
+    ]
+    return max(fees, key=lambda item: item.date, default=None)
+
+
+def _day_distance(a: tuple[int, int], b: tuple[int, int]) -> int:
+    """Return how many days apart two month-days are, the short way round."""
+    first = date(2024, *a).timetuple().tm_yday
+    second = date(2024, *b).timetuple().tm_yday
+    gap = abs(first - second)
+    return min(gap, 366 - gap)
+
+
+def check_anniversary(
+    anniversary: tuple[int, int] | None, fee: Transaction | None
+) -> AnniversaryCheck:
+    """Compare a card's anniversary with the date its annual fee posted."""
+    if fee is None:
+        return AnniversaryCheck(
+            ANNIVERSARY_NOT_SET if anniversary is None else ANNIVERSARY_NO_FEE
+        )
+    if anniversary is None:
+        return AnniversaryCheck(ANNIVERSARY_NOT_SET, fee)
+    fee_day = (fee.date.month, fee.date.day)
+    if _day_distance(anniversary, fee_day) > ANNIVERSARY_TOLERANCE_DAYS:
+        return AnniversaryCheck(ANNIVERSARY_MISMATCH, fee)
+    return AnniversaryCheck(ANNIVERSARY_OK, fee)

@@ -18,8 +18,10 @@ benefits:
     name: Southwest travel credit
     amount: 75
     resets: card_year
-    # Any Southwest purchase on the card earns it. A refund from Southwest is
-    # not the credit, so credits only count when named as one.
-    merchants: ["southwest"]
+    # Any Southwest purchase on the card earns it, award-ticket taxes and fees
+    # included. "southwes" rather than "southwest" because bank descriptors are
+    # cut off: award taxes post as "SOUTHWES 5262…". A refund from Southwest
+    # is not the credit, so credits only count when named as one.
+    merchants: ["southwes"]
     credit_names: ["travel credit"]
     note: Applies automatically to Southwest purchases made with the card.

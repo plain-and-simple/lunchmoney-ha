@@ -1,5 +1,42 @@
 # Worklog
 
+## 2026-11-30 — Benefits validation fixes (0.2.1)
+
+Fixes from validating 0.2.0 against a real budget.
+
+### Decisions and why
+
+**Duplicates are dropped on (date, amount, card, normalised payee).** One Dunkin'
+purchase was imported twice in two separate months, with different transaction
+ids, so the id check alone missed it. Dropping can only under-count, which shows
+as "unused" — a nudge, never a missed deadline. Dropped rows are listed in
+`duplicates_ignored` so a real second identical purchase is visible.
+
+**Text is normalised on both sides** (lower-case, punctuation to spaces), and
+patterns are also tried with spaces removed. Truncation is handled by short
+catalog stems rather than fuzzy matching: Southwest is now `southwes`, so the
+award-ticket taxes posting as "SOUTHWES 5262…" count. Amex `cheesecake factory`
+became `cheesecake` for the same reason.
+
+**Each sensor lists what it counted.** `transactions` (date, payee, amount,
+`purchase`/`credit`), `counted_by`, and `duplicates_ignored`, capped at 25 rows
+because attributes are stored on every state change. That makes a wrong period
+start or a missed merchant visible without opening Lunch Money.
+
+**Anniversaries are checked against the last annual fee.** Card-year cards now
+fetch ~400 days back so last year's fee is in range. A saved date more than 7
+days from the fee's posting date is a `mismatch`: an attribute, a Repairs
+notice that clears itself once fixed, and a ⚠️ line on the anniversary screen,
+which also pre-fills the fee date when nothing is saved. 7 days rather than a
+month, because a 19-day-off placeholder (Oct 20 vs a fee on Oct 1) still
+shifted the period and a looser tolerance would have let it through.
+
+### Open items
+
+- The tolerance will flag issuers that post the fee a few weeks after the
+  anniversary. The notice says "check", and saving the fee date clears it.
+- Duplicate detection would merge two genuinely identical purchases on one day.
+
 ## 2026-11-29 — Card benefits move into the UI (beta)
 
 Card benefits are now set up from screens, not a file. After the token step, a

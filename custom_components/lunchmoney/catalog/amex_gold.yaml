@@ -24,7 +24,9 @@ benefits:
     name: Dining credit
     amount: 10
     resets: monthly
-    merchants: ["grubhub", "cheesecake factory", "goldbelly", "wine.com", "five guys"]
+    # Short stems on purpose: bank descriptors are often cut off mid-word
+    # ("CHEESECAKE FACTO…").
+    merchants: ["grubhub", "cheesecake", "goldbelly", "wine.com", "five guys"]
     credit_names: ["dining credit"]
     note: Enrolment required.
 

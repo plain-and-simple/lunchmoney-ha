@@ -9,28 +9,35 @@ it.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import timedelta
+from dataclasses import dataclass, field
+from datetime import date, timedelta
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .api import LunchMoneyAuthError, LunchMoneyError
 from .benefits import (
+    ANNIVERSARY_MISMATCH,
     DEFAULT_DUE_SOON_DAYS,
     DEFAULT_HURRY_DAYS,
+    RESETS_CARD_YEAR,
+    AnniversaryCheck,
+    BenefitsConfig,
     BenefitsConfigError,
     BenefitStatus,
     CardDefinition,
     Transaction,
     build_config,
-    earliest_period_start,
+    check_anniversary,
     evaluate,
+    fetch_start,
+    find_annual_fee,
     load_definitions,
     transaction_from_api,
 )
@@ -61,6 +68,9 @@ class BenefitsSnapshot:
     missing_cards: list[str]
     due_soon_days: int
     hurry_days: int
+    # Per card key, for cards with a card-year benefit: does the anniversary
+    # agree with the last annual fee?
+    anniversary_checks: dict[str, AnniversaryCheck] = field(default_factory=dict)
 
 
 def custom_cards_path(hass: HomeAssistant) -> Path:
@@ -121,7 +131,6 @@ class LunchMoneyBenefitsCoordinator(DataUpdateCoordinator[BenefitsSnapshot]):
 
         accounts = self.balances.data or {}
         today = dt_util.now().date()
-        start = earliest_period_start(config, today)
 
         transactions: list[Transaction] = []
         # Lunch Money should never return one transaction for two accounts, but
@@ -135,7 +144,7 @@ class LunchMoneyBenefitsCoordinator(DataUpdateCoordinator[BenefitsSnapshot]):
                     # Closed or gone; its benefits read as unused, which is true.
                     continue
                 rows = await self.balances.api.async_get_transactions(
-                    account, start, today
+                    account, fetch_start(config, key, today), today
                 )
                 for row in rows:
                     if (row_id := row.get("id")) is not None:
@@ -153,9 +162,73 @@ class LunchMoneyBenefitsCoordinator(DataUpdateCoordinator[BenefitsSnapshot]):
 
         statuses = evaluate(config, transactions, today)
 
+        checks = {
+            card.key: check_anniversary(
+                card.anniversary, find_annual_fee(transactions, card.account_key)
+            )
+            for card in config.cards
+            if any(benefit.resets == RESETS_CARD_YEAR for benefit in card.benefits)
+        }
+        async_update_anniversary_issues(self.hass, self.config_entry, config, checks)
+
         return BenefitsSnapshot(
             statuses={status.key: status for status in statuses},
             missing_cards=missing,
             due_soon_days=config.due_soon_days,
             hurry_days=config.hurry_days,
+            anniversary_checks=checks,
         )
+
+
+@callback
+def async_update_anniversary_issues(
+    hass: HomeAssistant,
+    entry: LunchMoneyConfigEntry,
+    config: BenefitsConfig,
+    checks: dict[str, AnniversaryCheck],
+) -> None:
+    """Raise a Repairs notice for each card whose anniversary looks wrong.
+
+    A wrong anniversary quietly shifts every card-year period, so it gets a
+    notice in Settings → Repairs rather than only an attribute. The notice
+    goes away by itself once the date is corrected under Configure.
+    """
+    names = {card.key: card.name for card in config.cards}
+    prefix = f"anniversary_{entry.entry_id}_"
+
+    for card_key, check in checks.items():
+        issue_id = f"{prefix}{card_key}"
+        if check.status == ANNIVERSARY_MISMATCH and check.fee is not None:
+            card = next(c for c in config.cards if c.key == card_key)
+            month, day = card.anniversary or (1, 1)
+            ir.async_create_issue(
+                hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="anniversary_mismatch",
+                translation_placeholders={
+                    "card": names[card_key],
+                    "anniversary": _month_day(date(2024, month, day)),
+                    "fee_amount": f"{check.fee.amount:.2f}",
+                    "fee_date": check.fee.date.isoformat(),
+                    "suggested": _month_day(check.fee.date),
+                },
+            )
+        else:
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
+
+    # Cards no longer tracked, or no longer card-year, lose their notice too.
+    for issue in list(ir.async_get(hass).issues.values()):
+        if (
+            issue.domain == DOMAIN
+            and issue.issue_id.startswith(prefix)
+            and issue.issue_id.removeprefix(prefix) not in checks
+        ):
+            ir.async_delete_issue(hass, DOMAIN, issue.issue_id)
+
+
+def _month_day(day: date) -> str:
+    """Return "October 1" without relying on platform-specific strftime flags."""
+    return f"{day:%B} {day.day}"
