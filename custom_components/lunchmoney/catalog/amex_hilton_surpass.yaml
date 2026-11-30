@@ -1,0 +1,21 @@
+# Hilton Honors American Express Surpass Card.
+#
+# Checked 2026-11-30 against americanexpress.com and hilton.com. Issuers
+# change these often: check the Benefits page in your Amex account, and
+# correct anything here (see "My card isn't in the list" in the README).
+name: Hilton Honors Surpass
+annual_fee: 150
+match:
+  institution: [american express, amex]
+  name: [surpass]
+  exclude: [business]
+benefits:
+  - key: hilton_credit
+    name: Hilton credit
+    amount: 50
+    resets: quarterly
+    # Hotels bill under their brand. Brands that are everyday words (Canopy,
+    # Spark, Tempo) are left out; their statement credit still counts.
+    merchants: ["hilton", "hampton inn", "doubletree", "embassy suites", "homewood suites", "home2", "conrad", "waldorf", "curio", "tapestry", "tru by hilton", "lxr", "signia"]
+    credit_names: ["hilton credit"]
+    note: Purchases made directly with a Hilton property.

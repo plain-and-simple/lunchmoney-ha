@@ -1,0 +1,22 @@
+# Citi Strata Premier.
+#
+# Checked 2026-11-30 against citi.com (card page and card terms). Issuers
+# change these often: check your Citi account, and correct anything here (see
+# "My card isn't in the list" in the README).
+#
+# The $100 comes off the price at booking rather than as a statement credit,
+# so a Citi Travel purchase is the only sign it was used. A Citi Travel flight
+# also matches; check `transactions` on the sensor if in doubt.
+name: Citi Strata Premier
+annual_fee: 95
+match:
+  institution: [citi]
+  name: [premier]
+  exclude: [elite]
+benefits:
+  - key: hotel_credit
+    name: Hotel credit
+    amount: 100
+    resets: annual
+    merchants: ["citi travel", "cititravel"]
+    note: $100 off one hotel stay of $500 or more (before taxes and fees) booked through Citi Travel, once a calendar year.

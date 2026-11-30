@@ -505,3 +505,19 @@ async def test_wrong_anniversary_raises_a_repair_and_clears_when_fixed(
     assert hotel.attributes["period_start"] == "2026-06-01"
     assert hotel.attributes["anniversary_check"] == "ok"
     assert issues.async_get_issue(DOMAIN, issue_id) is None
+
+
+def test_dropdown_names_show_the_annual_fee() -> None:
+    """People often know a card by its fee, so it is in the dropdown name."""
+    from custom_components.lunchmoney.benefits import load_catalog
+    from custom_components.lunchmoney.benefits_flow import card_options
+
+    labels = {
+        option["value"]: option["label"] for option in card_options(load_catalog())
+    }
+    assert labels["none"] == "Not tracked"
+    assert labels["amex_gold"] == "Amex Gold ($325/yr)"
+    assert labels["amex_platinum"] == "Amex Platinum ($895/yr)"
+    assert labels["amex_blue_cash_everyday"] == (
+        "Amex Blue Cash Everyday (no annual fee)"
+    )

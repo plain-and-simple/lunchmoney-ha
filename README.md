@@ -141,10 +141,38 @@ unused, and how long you have left.
 - **Already set up:** **Settings → Devices & services → Lunch Money →
   Configure → Card benefits (beta)**.
 
-Cards we recognise are pre-selected; check each one. If a card has a credit
+Cards we recognise are pre-selected; check each one. The dropdown shows each
+card's annual fee, e.g. "Amex Gold ($325/yr)". If a card has a credit
 that resets on your card anniversary (Sapphire Preferred's hotel credit, for
 example), you're asked for that date next. It's optional — the calendar year is
 used until you set it.
+
+### Cards in the list
+
+Checked against the issuers' own pages on 2026-11-30:
+
+| Card | Annual fee | Credits tracked |
+| --- | --- | --- |
+| Amex Blue Cash Everyday | $0 | Disney streaming $7/mo, Home Chef $15/mo |
+| Amex Blue Cash Preferred | $95 | Disney streaming $10/mo |
+| Amex Gold | $325 | Uber Cash $10/mo, dining $10/mo, Dunkin' $7/mo, Resy $50 per half year |
+| Amex Platinum | $895 | Uber Cash $15/mo ($35 in Dec), digital entertainment $25/mo, Resy $100/qtr, lululemon $75/qtr, hotel $300 per half year, airline fee $200/yr, CLEAR+ $209/yr, Equinox $300/yr, Oura $200/yr |
+| Capital One Venture X | $395 | Capital One Travel $300 per card year |
+| Chase Sapphire Preferred | $95 | Chase Travel hotel $100 per card year |
+| Chase Sapphire Reserve | $795 | Travel $300 per card year, The Edit $500/yr, dining $150 and StubHub $150 per half year, Lyft $10/mo, Peloton $10/mo |
+| Citi Strata Premier | $95 | Citi Travel hotel $100/yr |
+| Delta SkyMiles Gold | $150 | Delta Stays $100/yr |
+| Delta SkyMiles Platinum | $350 | Delta Stays $150/yr, Resy $10/mo, rideshare $10/mo |
+| Delta SkyMiles Reserve | $650 | Delta Stays $200/yr, Resy $20/mo, rideshare $10/mo |
+| Hilton Honors Aspire | $550 | Resort $200 per half year, flight $50/qtr, CLEAR+ $209/yr |
+| Hilton Honors Surpass | $150 | Hilton $50/qtr |
+| Marriott Bonvoy Brilliant | $650 | Dining $25/mo |
+| United Explorer | $150 | Instacart $10/mo, rideshare $5/mo, United Hotels $100 and JSX $100 per card year |
+
+Only credits that reset and can be spotted in transactions are tracked. Perks
+like free bags, lounge access or anniversary points aren't. Each card's file in
+[`catalog/`](custom_components/lunchmoney/catalog/) says what was left out and
+why.
 
 ### My card isn't in the list
 
@@ -155,6 +183,7 @@ folder (the one with `configuration.yaml` in it) and describe the card:
 cards:
   - id: my_card                       # letters, digits, underscores
     name: My Card                     # what the dropdown shows
+    annual_fee: 95                    # optional, shown in the dropdown
     benefits:
       - key: streaming
         name: Streaming credit
@@ -162,6 +191,12 @@ cards:
         resets: monthly               # monthly, quarterly, semiannual, annual, card_year
         merchants: [netflix, hulu]    # spending here counts
         credit_names: [streaming credit]  # so does a credit with this name
+      - key: rides
+        name: Ride credit
+        amount: 15
+        resets: monthly
+        month_amounts: {12: 35}       # optional: a month worth a different amount
+        merchants: [uber]
 ```
 
 Then open **Configure → Card benefits (beta)** again. Your card is in the
@@ -199,6 +234,11 @@ that card whose name matches `credit_names`. Matching ignores case, punctuation
 and spacing, and looks at both the payee and the bank's original description,
 so "FIVEGUYS #12" matches `five guys`. Bank descriptors are often cut off, so
 patterns are short stems: `southwes` also catches "SOUTHWES 5262…".
+
+Some credits can only be seen as the statement credit, because the purchase
+looks like any other: Sapphire Reserve's travel credit covers any travel, and
+Marriott Brilliant's dining credit any restaurant. Those count once the credit
+posts, which can take a few days after the purchase.
 
 **Duplicates.** Lunch Money sometimes imports one purchase twice. Two rows with
 the same date, payee, amount and card count once, and the extra one is listed

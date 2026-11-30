@@ -1,12 +1,14 @@
 # American Express Gold Card.
 #
-# Written from Amex's published benefits as of late 2026. Issuers change these
-# often — check the Benefits page in your Amex account, and correct anything
-# here — see "My card isn't in the list" in the README.
+# Checked 2026-11-30 against americanexpress.com (card page, dining credit
+# page). Issuers change these often: check the Benefits page in your Amex
+# account, and correct anything here (see "My card isn't in the list" in the
+# README).
 #
 # Most of these need a one-time enrolment in your Amex account before they pay
 # out. Spending at the merchant only counts if the card itself was used.
 name: Amex Gold
+annual_fee: 325
 # Pre-selects this card for an account in the setup screen.
 match:
   institution: [american express, amex]
@@ -18,17 +20,18 @@ benefits:
     amount: 10
     resets: monthly
     merchants: ["uber"]
-    note: Add the Gold Card to your Uber account; the credit appears as Uber Cash in the app.
+    note: Add the Gold Card to your Uber account; the credit appears as Uber Cash in the app. U.S. rides and Uber Eats.
 
   - key: dining_credit
     name: Dining credit
     amount: 10
     resets: monthly
     # Short stems on purpose: bank descriptors are often cut off mid-word
-    # ("CHEESECAKE FACTO…").
-    merchants: ["grubhub", "cheesecake", "goldbelly", "wine.com", "five guys"]
+    # ("CHEESECAKE FACTO…"). Wonder is a partner too but its name is too
+    # common a word to match on; its statement credit still counts.
+    merchants: ["grubhub", "seamless", "cheesecake", "five guys", "buffalo wild"]
     credit_names: ["dining credit"]
-    note: Enrolment required.
+    note: Enrolment required. Grubhub, Seamless, The Cheesecake Factory, Five Guys, Buffalo Wild Wings and Wonder.
 
   - key: dunkin
     name: Dunkin' credit
@@ -36,13 +39,13 @@ benefits:
     resets: monthly
     merchants: ["dunkin"]
     credit_names: ["dunkin"]
-    note: Enrolment required.
+    note: Enrolment required. U.S. Dunkin' locations.
 
   - key: resy
     name: Resy credit
     amount: 50
     resets: semiannual
     # Resy restaurants bill under their own names, so the purchase cannot be
-    # matched — only the statement credit can.
+    # matched; only the statement credit can.
     credit_names: ["resy"]
     note: Enrolment required. Any U.S. Resy restaurant; resets Jan 1 and Jul 1.

@@ -1,0 +1,39 @@
+# Hilton Honors American Express Aspire Card.
+#
+# Checked 2026-11-30 against americanexpress.com (benefit terms) and
+# hilton.com. Issuers change these often: check the Benefits page in your Amex
+# account, and correct anything here (see "My card isn't in the list" in the
+# README).
+#
+# Not tracked: the $100 Waldorf Astoria / Conrad credit, which comes per stay
+# rather than resetting.
+name: Hilton Honors Aspire
+annual_fee: 550
+match:
+  institution: [american express, amex]
+  name: [aspire]
+benefits:
+  - key: resort_credit
+    name: Hilton resort credit
+    amount: 200
+    resets: semiannual
+    # Resort charges look like any other Hilton stay, so only the statement
+    # credit can be matched.
+    credit_names: ["resort credit"]
+    note: Purchases made directly with participating Hilton resorts. Resets Jan 1 and Jul 1.
+
+  - key: flight_credit
+    name: Flight credit
+    amount: 50
+    resets: quarterly
+    merchants: ["delta air", "united air", "american air", "southwes", "alaska air", "jetblue", "spirit air", "frontier air", "hawaiian air"]
+    credit_names: ["flight credit"]
+    note: Flights bought directly with an airline or through Amex Travel.
+
+  - key: clear
+    name: CLEAR+ credit
+    amount: 209
+    resets: annual
+    merchants: ["clearme", "clear plus"]
+    credit_names: ["clear"]
+    note: Pay for a CLEAR+ membership with the card. Amex pages list $209 or $219.
