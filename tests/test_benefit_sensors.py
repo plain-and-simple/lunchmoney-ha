@@ -26,7 +26,11 @@ from homeassistant import config_entries
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import (
+    device_registry as dr,
+    entity_registry as er,
+    issue_registry as ir,
+)
 from homeassistant.util import dt as dt_util
 
 from .conftest import TEST_TOKEN
@@ -406,3 +410,98 @@ async def test_configure_explains_a_broken_custom_file(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "custom_cards_invalid"
     assert "needs an `id`" in result["description_placeholders"]["error"]
+
+
+# --- Validation fixes --------------------------------------------------------
+
+FEE_ROW = {
+    "id": 9,
+    "date": "2026-06-01",
+    "amount": "95.0000",
+    "payee": "Annual Membership Fee",
+    "original_name": "ANNUAL MEMBERSHIP FEE",
+    "manual_account_id": 219909,
+}
+
+
+async def test_sensor_lists_what_counted(
+    hass: HomeAssistant,
+    benefits_entry: MockConfigEntry,
+    mock_v2: AiohttpClientMocker,
+    frozen_today: FrozenDateTimeFactory,
+) -> None:
+    """The transactions behind a benefit are on the sensor, labelled."""
+    duplicate = {**TRANSACTIONS["transactions"][1], "id": 3}
+    mock_v2.get(
+        f"{API_BASE_V2}/transactions",
+        json={"transactions": [*TRANSACTIONS["transactions"], duplicate]},
+    )
+    entry = await _setup(hass, benefits_entry)
+
+    uber = _state(hass, entry, f"benefit_{GOLD}_amex_gold_uber_cash")
+    assert uber.attributes["counted_by"] == "purchase"
+    assert uber.attributes["transactions"] == [
+        {"date": "2026-11-03", "payee": "Uber", "amount": 23.45, "kind": "purchase"}
+    ]
+
+    # The same Dunkin' purchase imported twice counts once, and is shown.
+    dunkin = _state(hass, entry, f"benefit_{GOLD}_amex_gold_dunkin")
+    assert dunkin.attributes["used"] == 4.1
+    assert dunkin.attributes["duplicates_ignored"] == [
+        {"date": "2026-11-05", "payee": "Dunkin'", "amount": 4.1}
+    ]
+
+
+async def test_wrong_anniversary_raises_a_repair_and_clears_when_fixed(
+    hass: HomeAssistant,
+    benefits_entry: MockConfigEntry,
+    mock_v2: AiohttpClientMocker,
+    frozen_today: FrozenDateTimeFactory,
+) -> None:
+    """A March anniversary against a June fee is flagged until corrected."""
+    mock_v2.get(
+        f"{API_BASE_V2}/transactions",
+        json={"transactions": [*TRANSACTIONS["transactions"], FEE_ROW]},
+    )
+    entry = await _setup(hass, benefits_entry)
+    issues = ir.async_get(hass)
+    issue_id = f"anniversary_{entry.entry_id}_{SAPPHIRE}_chase_sapphire_preferred"
+
+    hotel = _state(
+        hass, entry, f"benefit_{SAPPHIRE}_chase_sapphire_preferred_hotel_credit"
+    )
+    assert hotel.attributes["anniversary_check"] == "mismatch"
+    assert hotel.attributes["suggested_anniversary"] == "06-01"
+    assert issues.async_get_issue(DOMAIN, issue_id) is not None
+
+    # The Configure screen offers the fee date and says why.
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "benefits"}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            GOLD_LABEL: "amex_gold",
+            SAPPHIRE_LABEL: "chase_sapphire_preferred",
+            CONF_DUE_SOON_DAYS: 30,
+            CONF_HURRY_DAYS: 5,
+        },
+    )
+    assert result["step_id"] == "anniversaries"
+    assert "2026-06-01" in result["description_placeholders"]["fee_hints"]
+    assert "doesn't match" in result["description_placeholders"]["fee_hints"]
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {SAPPHIRE_LABEL: "2024-06-01"}
+    )
+    await hass.async_block_till_done()
+
+    assert entry.options[CONF_BENEFIT_ANNIVERSARIES] == {SAPPHIRE: "06-01"}
+    hotel = _state(
+        hass, entry, f"benefit_{SAPPHIRE}_chase_sapphire_preferred_hotel_credit"
+    )
+    # Recomputed straight after saving: the card year now starts on 1 June.
+    assert hotel.attributes["period_start"] == "2026-06-01"
+    assert hotel.attributes["anniversary_check"] == "ok"
+    assert issues.async_get_issue(DOMAIN, issue_id) is None

@@ -194,12 +194,30 @@ checked every 3 hours, and right away when you press **Refresh from banks**.
 
 ### How a benefit counts as used
 
-Spending on the right card at a matching
-merchant, or a statement credit on that card whose name matches
-`credit_names`. Matching is plain text, ignoring case, against the payee and the
-bank's original description. If a benefit you have used still shows unused,
-look at how the transaction appears in Lunch Money and add that text to the
-benefit's `merchants` or `credit_names` in your file, as above.
+Spending on the right card at a matching merchant, or a statement credit on
+that card whose name matches `credit_names`. Matching ignores case, punctuation
+and spacing, and looks at both the payee and the bank's original description,
+so "FIVEGUYS #12" matches `five guys`. Bank descriptors are often cut off, so
+patterns are short stems: `southwes` also catches "SOUTHWES 5262…".
+
+**Duplicates.** Lunch Money sometimes imports one purchase twice. Two rows with
+the same date, payee, amount and card count once, and the extra one is listed
+in the sensor's `duplicates_ignored` attribute.
+
+**Check the working.** Each benefit sensor lists what it counted this period
+in its `transactions` attribute (date, payee, amount, and `purchase` or
+`credit`), and `counted_by` says which of the two set the total. If a benefit
+you have used still shows unused, compare that list with Lunch Money and add
+the missing text to the benefit's `merchants` or `credit_names` in your file,
+as above.
+
+**Anniversaries.** For cards with a card-year credit, the sensor also shows the
+`anniversary` in use, the `last_annual_fee` found in Lunch Money, and an
+`anniversary_check` of `ok`, `mismatch`, `not_set` or `no_fee_found`. A
+mismatch — saved date more than a week from the fee's posting date — also
+raises a notice in **Settings → Repairs**. Correct it under **Configure → Card
+benefits (beta)**: the anniversary screen shows the fee it found and pre-fills
+that date when none is saved. Periods are recalculated as soon as you save.
 
 ### Tell me before credits expire
 

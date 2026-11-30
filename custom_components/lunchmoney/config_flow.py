@@ -36,6 +36,7 @@ from .api import (
     LunchMoneyRateLimitError,
 )
 from .benefits import (
+    ANNIVERSARY_MISMATCH,
     DEFAULT_DUE_SOON_DAYS,
     DEFAULT_HURRY_DAYS,
     BenefitsConfigError,
@@ -222,6 +223,9 @@ class LunchMoneyConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="anniversaries",
             data_schema=anniversaries_schema(self._anniversary_keys, self._labels, {}),
+            # No transactions have been read yet at first setup, so there is
+            # no annual fee to compare against. Configure shows one later.
+            description_placeholders={"fee_hints": ""},
         )
 
     @callback
@@ -368,19 +372,50 @@ class LunchMoneyOptionsFlow(OptionsFlow):
     async def async_step_anniversaries(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Ask when each card year starts."""
+        """Ask when each card year starts, checked against each annual fee."""
         if user_input is not None:
             return self._async_save_benefits(
                 parse_anniversaries(user_input, self._anniversary_keys, self._labels)
             )
 
+        saved = dict(self.config_entry.options.get(CONF_BENEFIT_ANNIVERSARIES) or {})
+        checks = {}
+        coordinator = self.config_entry.runtime_data
+        if coordinator.benefits is not None and coordinator.benefits.data:
+            checks = coordinator.benefits.data.anniversary_checks
+
+        hints: list[str] = []
+        for key in self._anniversary_keys:
+            check = checks.get(f"{key}_{self._cards[key]}")
+            if check is None or check.fee is None:
+                continue
+            fee = check.fee
+            line = (
+                f"- **{self._labels[key]}**: ${fee.amount:.2f} annual fee posted"
+                f" {fee.date.isoformat()}."
+            )
+            if check.status == ANNIVERSARY_MISMATCH:
+                line += " ⚠️ That doesn't match the date saved below."
+            hints.append(line)
+            # Nothing saved yet: offer the fee date rather than an empty box.
+            if key not in saved and check.suggested:
+                saved[key] = check.suggested
+
         return self.async_show_form(
             step_id="anniversaries",
             data_schema=anniversaries_schema(
-                self._anniversary_keys,
-                self._labels,
-                self.config_entry.options.get(CONF_BENEFIT_ANNIVERSARIES) or {},
+                self._anniversary_keys, self._labels, saved
             ),
+            description_placeholders={
+                "fee_hints": (
+                    "**Annual fees found in Lunch Money** — the card year"
+                    " usually starts on or just before this date:\n"
+                    + "\n".join(hints)
+                    + "\n\n"
+                )
+                if hints
+                else ""
+            },
         )
 
     @callback

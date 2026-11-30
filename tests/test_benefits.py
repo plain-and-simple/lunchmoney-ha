@@ -9,6 +9,10 @@ from pathlib import Path
 import pytest
 
 from custom_components.lunchmoney.benefits import (
+    ANNIVERSARY_MISMATCH,
+    ANNIVERSARY_NO_FEE,
+    ANNIVERSARY_NOT_SET,
+    ANNIVERSARY_OK,
     STATUS_DUE_SOON,
     STATUS_HURRY,
     STATUS_OPEN,
@@ -16,9 +20,12 @@ from custom_components.lunchmoney.benefits import (
     BenefitsConfigError,
     Transaction,
     build_config,
+    check_anniversary,
     current_period,
     earliest_period_start,
     evaluate,
+    fetch_start,
+    find_annual_fee,
     guess_card,
     load_catalog,
     load_definitions,
@@ -333,3 +340,108 @@ def test_transactions_from_either_api_version() -> None:
     assert v2.amount == Decimal("12.5")
     assert v1.account_key == "manual_9"
     assert transaction_from_api({"payee": "no date"}) is None
+
+
+# --- Validation fixes: duplicates, truncation, visibility, anniversaries ------
+
+
+def test_a_purchase_imported_twice_counts_once() -> None:
+    """Two identical $4 Dunkin' rows on one day are one $4 purchase."""
+    dunkin = {**UBER, "key": "dunkin", "amount": 7, "merchants": ["dunkin"]}
+    [status] = _evaluate(
+        [dunkin],
+        [_tx("2026-11-04", "4.00", "Dunkin'"), _tx("2026-11-04", "4.00", "Dunkin'")],
+        "2026-11-10",
+    )
+    assert status.used == Decimal(4)
+    assert len(status.counted) == 1
+    assert [t.date for t in status.duplicates] == [date(2026, 11, 4)]
+
+
+def test_same_amount_on_different_days_is_not_a_duplicate() -> None:
+    """Two coffees on two days are two purchases."""
+    dunkin = {**UBER, "key": "dunkin", "amount": 7, "merchants": ["dunkin"]}
+    [status] = _evaluate(
+        [dunkin],
+        [_tx("2026-11-04", "3.00", "Dunkin'"), _tx("2026-11-05", "3.00", "Dunkin'")],
+        "2026-11-10",
+    )
+    assert status.used == Decimal(6)
+    assert status.duplicates == ()
+
+
+def test_truncated_southwest_descriptors_count() -> None:
+    """Award-ticket taxes post as "SOUTHWES 5262…" and must count."""
+    southwest = load_catalog()["chase_southwest_priority"]
+    config, _ = build_config(
+        {CARD: "chase_southwest_priority"},
+        {CARD: "10-01"},
+        {"chase_southwest_priority": southwest},
+    )
+    [status] = evaluate(
+        config,
+        [
+            _tx("2026-11-01", "14.00", "Southwest Airlines"),
+            _tx("2026-11-08", "20.80", "SOUTHWES 5262183"),
+            _tx("2026-11-16", "20.40", "SOUTHWES 5262194"),
+            _tx("2026-11-22", "20.40", "SOUTHWES 5262207"),
+            # Before the card year began, so not counted.
+            _tx("2026-09-20", "50.40", "Southwest Airlines"),
+        ],
+        date(2026, 11, 29),
+    )
+    assert status.used == Decimal(75)
+    assert status.status == STATUS_USED
+    assert len(status.counted) == 4
+
+
+def test_punctuation_and_spacing_do_not_matter() -> None:
+    """ "FIVEGUYS" and "Five Guys" are the same merchant."""
+    guys = {**UBER, "key": "guys", "amount": 10, "merchants": ["five guys"]}
+    [status] = _evaluate(
+        [guys], [_tx("2026-11-03", "9.00", "FIVEGUYS #12")], "2026-11-10"
+    )
+    assert status.used == Decimal(9)
+
+
+def test_counted_transactions_are_labelled() -> None:
+    """Each counted row says whether it was a purchase or a credit."""
+    [status] = _evaluate(
+        [{**UBER, "credit_names": ["uber"]}],
+        [_tx("2026-11-03", "6.00", "Uber"), _tx("2026-11-04", "-10.00", "Uber Credit")],
+        "2026-11-10",
+    )
+    assert [item.kind for item in status.counted] == ["purchase", "credit"]
+    assert status.counted_by == "credit"
+    assert status.used == Decimal(10)
+
+
+def test_card_year_cards_fetch_far_enough_to_find_the_fee() -> None:
+    """A wrong anniversary can only be spotted if last year's fee is fetched."""
+    hotel = {**UBER, "key": "hotel", "resets": "card_year"}
+    config, _ = build_config({CARD: "gold"}, {CARD: "11-20"}, _definitions(hotel))
+    assert fetch_start(config, CARD, date(2026, 11, 29)) == date(2025, 10, 25)
+
+
+@pytest.mark.parametrize(
+    ("anniversary", "fee_day", "expected"),
+    [
+        ((10, 1), "2026-10-01", ANNIVERSARY_OK),
+        ((10, 20), "2026-10-01", ANNIVERSARY_MISMATCH),
+        ((1, 1), "2026-06-01", ANNIVERSARY_MISMATCH),
+        ((12, 30), "2026-01-03", ANNIVERSARY_OK),  # across New Year
+        (None, "2026-06-01", ANNIVERSARY_NOT_SET),
+        ((6, 1), None, ANNIVERSARY_NO_FEE),
+    ],
+)
+def test_anniversary_is_checked_against_the_annual_fee(
+    anniversary: tuple[int, int] | None, fee_day: str | None, expected: str
+) -> None:
+    """The fee's posting date is the evidence for when the card year starts."""
+    transactions = [_tx("2026-11-03", "15.00", "Uber")]
+    if fee_day:
+        transactions.append(_tx(fee_day, "229.00", "ANNUAL MEMBERSHIP FEE"))
+    check = check_anniversary(anniversary, find_annual_fee(transactions, CARD))
+    assert check.status == expected
+    if fee_day:
+        assert check.suggested == fee_day[5:]

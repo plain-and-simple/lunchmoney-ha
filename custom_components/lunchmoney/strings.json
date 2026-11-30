@@ -27,7 +27,7 @@
       },
       "anniversaries": {
         "title": "Card anniversaries (beta)",
-        "description": "Some credits reset on your card anniversary — the month and day your card year starts — rather than on 1 January. Pick any date in the right month and day; the year is ignored.\n\nLeave it empty if you are not sure. The calendar year is used until you set it, and you can change it later under **Configure**."
+        "description": "{fee_hints}Some credits reset on your card anniversary — the month and day your card year starts — rather than on 1 January. Pick any date in the right month and day; the year is ignored.\n\nLeave it empty if you are not sure. The calendar year is used until you set it, and you can change it later under **Configure**. Periods are recalculated as soon as you save."
       }
     },
     "error": {
@@ -80,7 +80,7 @@
       },
       "anniversaries": {
         "title": "Card anniversaries (beta)",
-        "description": "Some credits reset on your card anniversary — the month and day your card year starts — rather than on 1 January. Pick any date in the right month and day; the year is ignored.\n\nLeave it empty if you are not sure. The calendar year is used until you set it, and you can change it later under **Configure**."
+        "description": "{fee_hints}Some credits reset on your card anniversary — the month and day your card year starts — rather than on 1 January. Pick any date in the right month and day; the year is ignored.\n\nLeave it empty if you are not sure. The calendar year is used until you set it, and you can change it later under **Configure**. Periods are recalculated as soon as you save."
       }
     },
     "abort": {
@@ -150,6 +150,12 @@
       "refresh": {
         "name": "Refresh from banks"
       }
+    }
+  },
+  "issues": {
+    "anniversary_mismatch": {
+      "title": "Check the card anniversary for {card}",
+      "description": "The card year for **{card}** is set to start on **{anniversary}**, but its last annual fee (${fee_amount}) posted on **{fee_date}**. Card-year credits are probably being counted over the wrong dates.\n\nIf the card year really starts around **{suggested}**, change it under **Settings → Devices & services → Lunch Money → Configure → Card benefits (beta)**. This notice clears on the next refresh after the dates agree."
     }
   }
 }
